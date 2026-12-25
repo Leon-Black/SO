@@ -8,8 +8,16 @@ struct FavoritePlaylistDetailView: View {
     let onSelectTrack: (PlaylistTrack) -> Void
 
     @State private var tracks: [PlaylistTrack] = []
-    @State private var isLoading = false
-    @State private var errorMessage: String?
+    @State private var loadPhase: ContentLoadPhase = .idle
+    @State private var activeFavoriteID: String?
+
+    private var displayedTracks: [PlaylistTrack] {
+        activeFavoriteID == favorite.id ? tracks : []
+    }
+
+    private var effectiveLoadPhase: ContentLoadPhase {
+        activeFavoriteID == favorite.id ? loadPhase : .idle
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,13 +53,13 @@ struct FavoritePlaylistDetailView: View {
 
     @ViewBuilder
     private var content: some View {
-        if isLoading && tracks.isEmpty {
+        if displayedTracks.isEmpty && effectiveLoadPhase.showsSkeletonWhenEmpty {
             List(PlaylistTrack.skeletonTracks) { track in
                 trackRow(for: track, artworkURL: nil)
             }
             .scrollDisabled(true)
             .skeletonLoading(accessibilityLabel: String(localized: "正在读取曲目"))
-        } else if let errorMessage, tracks.isEmpty {
+        } else if let errorMessage = effectiveLoadPhase.errorMessage, displayedTracks.isEmpty {
             EmptyStateView(
                 String(localized: "无法读取曲目"),
                 systemImage: "exclamationmark.triangle",
@@ -63,14 +71,14 @@ struct FavoritePlaylistDetailView: View {
                     }
                 }
             }
-        } else if tracks.isEmpty {
+        } else if displayedTracks.isEmpty {
             EmptyStateView(
                 String(localized: "播放列表为空"),
                 systemImage: "music.note.list",
                 description: String(localized: "这个播放列表中没有可显示的曲目。")
             )
         } else {
-            List(tracks) { track in
+            List(displayedTracks) { track in
                 Button {
                     onSelectTrack(track)
                 } label: {
@@ -113,16 +121,31 @@ struct FavoritePlaylistDetailView: View {
     }
 
     private func loadTracks() async {
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
+        let targetFavoriteID = favorite.id
+        let isNewFavorite = activeFavoriteID != targetFavoriteID
+        if isNewFavorite {
+            tracks = []
+            activeFavoriteID = targetFavoriteID
+        }
+
+        let previousPhase: ContentLoadPhase = isNewFavorite ? .idle : loadPhase
+        loadPhase = .loading
+        defer {
+            if activeFavoriteID == targetFavoriteID && loadPhase == .loading {
+                loadPhase = previousPhase
+            }
+        }
 
         do {
-            tracks = try await onLoadTracks()
-        } catch where error.isCancellation {
+            let loaded = try await onLoadTracks()
+            guard !Task.isCancelled, activeFavoriteID == targetFavoriteID else { return }
+            tracks = loaded
+            loadPhase = .loaded
+        } catch where error.isCancellation && Task.isCancelled {
             return
         } catch {
-            errorMessage = error.localizedDescription
+            guard !Task.isCancelled, activeFavoriteID == targetFavoriteID else { return }
+            loadPhase = .failed(error.localizedDescription)
         }
     }
 }

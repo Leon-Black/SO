@@ -38,8 +38,7 @@ struct ExploreView: View {
             netEaseStore: netEaseStore,
             sections: sections,
             displayMode: $displayMode,
-            isLoading: netEaseStore.isLoadingExplore,
-            errorMessage: netEaseStore.exploreErrorMessage,
+            loadPhase: netEaseStore.exploreLoadPhase,
             unauthorizedDescription: String(localized: "登录后即可浏览播客、电台、排行榜与分类内容，并推送到 Sonos 音箱播放。"),
             loadingTitle: String(localized: "正在加载发现内容…"),
             emptyTitle: isAllContentHiddenByUser

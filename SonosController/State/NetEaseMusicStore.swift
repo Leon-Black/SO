@@ -13,7 +13,7 @@ final class NetEaseMusicStore {
     var isAuthorized = false
     var isAuthorizing = false
     var pendingAuthorizationURL: URL?
-    var isLoadingItems = false
+    var itemsLoadPhase: ContentLoadPhase = .idle
     var items: [MusicServiceItem] = []
     var breadcrumbs: [MusicServiceBreadcrumb] = [
         MusicServiceBreadcrumb(id: "root", title: String(localized: "网易云音乐"))
@@ -21,17 +21,13 @@ final class NetEaseMusicStore {
     var errorMessage: String?
 
     var homeContent = MusicServiceHomeContent()
-    var isLoadingHome = false
-    var homeErrorMessage: String?
+    var homeLoadPhase: ContentLoadPhase = .idle
 
     var libraryContent = MusicServiceLibraryContent()
-    private(set) var hasLoadedLibrary = false
-    var isLoadingLibrary = false
-    var libraryErrorMessage: String?
+    var libraryLoadPhase: ContentLoadPhase = .idle
 
     var exploreContent = MusicServiceExploreContent()
-    var isLoadingExplore = false
-    var exploreErrorMessage: String?
+    var exploreLoadPhase: ContentLoadPhase = .idle
 
     var featuredSections: [FeaturedPlaylistSection] = []
     var promotedPersonalItemIDs: [String] = []
@@ -41,9 +37,8 @@ final class NetEaseMusicStore {
 
     var searchCategories: [MusicServiceSearchCategory] = []
     var searchResultsByCategory: [String: [MusicServiceItem]] = [:]
-    var isSearching = false
+    var searchLoadPhase: ContentLoadPhase = .idle
     var activeSearchQuery = ""
-    var searchErrorMessage: String?
 
     var pinnedPlaylists: [MusicServiceBreadcrumb] = []
     var hiddenExploreItems: [HiddenExploreEntry] = []
@@ -76,10 +71,13 @@ final class NetEaseMusicStore {
     private var pendingAuthSpeaker: SonosSpeaker?
     private var isCheckingAuthorizationNow = false
     private var activeSearchTask: Task<Void, Never>?
+    private var searchGeneration: UInt64 = 0
     private var playlistClassificationTask: Task<Void, Never>?
     private var radarFetchTask: Task<Void, Never>?
     private var personalRecommendationEnrichTask: Task<Void, Never>?
     private var enrichedPersonalSubtitleIDs: Set<String> = []
+    private var homeRefreshTask: Task<Void, Never>?
+    private var homeRefreshGeneration: UInt64 = 0
     private var libraryRefreshTask: Task<Void, Never>?
     private var libraryRefreshGeneration: UInt64 = 0
     private var exploreRefreshTask: Task<Void, Never>?
@@ -130,7 +128,7 @@ final class NetEaseMusicStore {
 
     /// 合并 Sonos 官方音乐库分组与网易云直连账号的「我收藏的专辑」，按固定顺序展示。
     var displayLibrarySections: [MusicServiceLibrarySection] {
-        guard !libraryContent.isEmpty || hasLoadedLibrary else {
+        guard !libraryContent.isEmpty || libraryLoadPhase.hasLoaded else {
             return []
         }
         var sections = libraryContent.sections
@@ -583,16 +581,15 @@ final class NetEaseMusicStore {
     }
 
     func loadRootIfNeeded(using speaker: SonosSpeaker) async {
-        guard isAuthorized, items.isEmpty, !isLoadingItems else { return }
+        guard isAuthorized, items.isEmpty, !itemsLoadPhase.hasLoaded, !itemsLoadPhase.isLoading else { return }
         await loadFolder(id: currentFolderID, using: speaker)
     }
 
     func loadHomeIfNeeded(using speaker: SonosSpeaker) async {
         guard isAuthorized else { return }
-        if homeContent.isEmpty {
-            guard !isLoadingHome else { return }
+        if !homeLoadPhase.hasLoaded && homeContent.isEmpty {
             await refreshHome(using: speaker)
-        } else {
+        } else if !homeContent.isEmpty {
             retryFeaturedClassificationIfNeeded()
         }
     }
@@ -617,7 +614,7 @@ final class NetEaseMusicStore {
 
     func loadLibraryIfNeeded(using speaker: SonosSpeaker) async {
         guard isAuthorized else { return }
-        if libraryContent.isEmpty && !isLoadingLibrary {
+        if !libraryLoadPhase.hasLoaded && libraryContent.isEmpty {
             await refreshLibrary(using: speaker)
         } else if webAccountStore.isSignedIn {
             await webAccountStore.loadCollectedAlbumsIfNeeded(forceRefresh: false)
@@ -625,7 +622,7 @@ final class NetEaseMusicStore {
     }
 
     func loadExploreIfNeeded(using speaker: SonosSpeaker) async {
-        guard isAuthorized, exploreContent.isEmpty, !isLoadingExplore else { return }
+        guard isAuthorized, !exploreLoadPhase.hasLoaded, exploreContent.isEmpty else { return }
         await refreshExplore(using: speaker)
     }
 
@@ -634,26 +631,24 @@ final class NetEaseMusicStore {
             await existingTask.value
             return
         }
-        guard credentials != nil else {
+        guard let currentCredentials = credentials else {
             isAuthorized = false
             return
         }
 
         exploreRefreshGeneration &+= 1
         let generation = exploreRefreshGeneration
+        let previousPhase = exploreLoadPhase
+        exploreLoadPhase = .loading
+
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            guard let currentCredentials = self.credentials else {
-                self.isAuthorized = false
-                return
-            }
-
-            self.isLoadingExplore = true
-            self.exploreErrorMessage = nil
             defer {
                 if self.exploreRefreshGeneration == generation {
-                    self.isLoadingExplore = false
                     self.exploreRefreshTask = nil
+                    if self.exploreLoadPhase == .loading {
+                        self.exploreLoadPhase = previousPhase
+                    }
                 }
             }
 
@@ -671,15 +666,16 @@ final class NetEaseMusicStore {
                 )
                 guard !Task.isCancelled, self.exploreRefreshGeneration == generation else { return }
                 self.exploreContent = resolvedExplore
+                self.exploreLoadPhase = .loaded
                 self.syncPinnedPlaylists(with: resolvedExplore.sections.flatMap(\.items))
             } catch MusicServiceClientError.authenticationRequired {
                 self.disconnect()
-                self.exploreErrorMessage = MusicServiceClientError.authenticationRequired.localizedDescription
-            } catch where self.isCancellationError(error) {
+                self.exploreLoadPhase = .failed(MusicServiceClientError.authenticationRequired.localizedDescription)
+            } catch where self.isCancellationError(error) && Task.isCancelled {
                 return
             } catch {
                 guard !Task.isCancelled, self.exploreRefreshGeneration == generation else { return }
-                self.exploreErrorMessage = error.localizedDescription
+                self.exploreLoadPhase = .failed(error.localizedDescription)
             }
         }
 
@@ -692,26 +688,24 @@ final class NetEaseMusicStore {
             await existingTask.value
             return
         }
-        guard credentials != nil else {
+        guard let currentCredentials = credentials else {
             isAuthorized = false
             return
         }
 
         libraryRefreshGeneration &+= 1
         let generation = libraryRefreshGeneration
+        let previousPhase = libraryLoadPhase
+        libraryLoadPhase = .loading
+
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            guard let currentCredentials = self.credentials else {
-                self.isAuthorized = false
-                return
-            }
-
-            self.isLoadingLibrary = true
-            self.libraryErrorMessage = nil
             defer {
                 if self.libraryRefreshGeneration == generation {
-                    self.isLoadingLibrary = false
                     self.libraryRefreshTask = nil
+                    if self.libraryLoadPhase == .loading {
+                        self.libraryLoadPhase = previousPhase
+                    }
                 }
             }
 
@@ -731,16 +725,16 @@ final class NetEaseMusicStore {
                 await webAlbumsRefresh
                 guard !Task.isCancelled, self.libraryRefreshGeneration == generation else { return }
                 self.libraryContent = resolvedLibrary
-                self.hasLoadedLibrary = true
+                self.libraryLoadPhase = .loaded
                 self.syncPinnedPlaylists(with: self.displayLibrarySections.flatMap(\.items))
             } catch MusicServiceClientError.authenticationRequired {
                 self.disconnect()
-                self.libraryErrorMessage = MusicServiceClientError.authenticationRequired.localizedDescription
-            } catch where self.isCancellationError(error) {
+                self.libraryLoadPhase = .failed(MusicServiceClientError.authenticationRequired.localizedDescription)
+            } catch where self.isCancellationError(error) && Task.isCancelled {
                 return
             } catch {
                 guard !Task.isCancelled, self.libraryRefreshGeneration == generation else { return }
-                self.libraryErrorMessage = error.localizedDescription
+                self.libraryLoadPhase = .failed(error.localizedDescription)
             }
         }
 
@@ -767,54 +761,76 @@ final class NetEaseMusicStore {
     }
 
     func refreshHome(using speaker: SonosSpeaker) async {
-        guard !isLoadingHome else { return }
+        if let existingTask = homeRefreshTask {
+            await existingTask.value
+            return
+        }
         guard let currentCredentials = credentials else {
             isAuthorized = false
             return
         }
 
-        isLoadingHome = true
-        homeErrorMessage = nil
-        defer { isLoadingHome = false }
+        homeRefreshGeneration &+= 1
+        let generation = homeRefreshGeneration
+        let previousPhase = homeLoadPhase
+        homeLoadPhase = .loading
 
         // 与网络请求并行预热端侧模型，缩短后续分类等待时间
         Task { [playlistClassifier] in
             await playlistClassifier.prewarmIfAvailable()
         }
 
-        do {
-            let service = try await resolveServiceDescriptor(using: speaker)
-            let rootItems = try await browseRootItems(
-                service: service,
-                credentials: currentCredentials
-            )
-            guard !Task.isCancelled else { return }
-
-            let resolvedHome = await buildHomeContent(
-                from: rootItems,
-                service: service,
-                speaker: speaker
-            )
-            guard !Task.isCancelled else { return }
-            homeContent = resolvedHome
-            enrichedPersonalSubtitleIDs = []
-            syncPinnedPlaylists(with: resolvedHome.personalRecommendations + resolvedHome.featuredRecommendations)
-            startClassifyingFeaturedPlaylists(resolvedHome.featuredRecommendations)
-            startEnrichingPersonalRecommendationSubtitles(service: service)
-
-            if searchCategories.isEmpty {
-                await loadSearchCategories(service: service)
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.homeRefreshGeneration == generation {
+                    self.homeRefreshTask = nil
+                    if self.homeLoadPhase == .loading {
+                        self.homeLoadPhase = previousPhase
+                    }
+                }
             }
-            startFetchingOfficialRadarPlaylists(service: service)
-        } catch where error.isCancellation {
-            return
-        } catch MusicServiceClientError.authenticationRequired {
-            disconnect()
-            homeErrorMessage = MusicServiceClientError.authenticationRequired.localizedDescription
-        } catch {
-            guard !Task.isCancelled else { return }
-            homeErrorMessage = error.localizedDescription
+
+            do {
+                let service = try await self.resolveServiceDescriptor(using: speaker)
+                let rootItems = try await self.browseRootItems(
+                    service: service,
+                    credentials: currentCredentials
+                )
+                guard !Task.isCancelled, self.homeRefreshGeneration == generation else { return }
+
+                let resolvedHome = await self.buildHomeContent(
+                    from: rootItems,
+                    service: service,
+                    speaker: speaker
+                )
+                guard !Task.isCancelled, self.homeRefreshGeneration == generation else { return }
+                self.homeContent = resolvedHome
+                self.homeLoadPhase = .loaded
+                self.enrichedPersonalSubtitleIDs = []
+                self.syncPinnedPlaylists(
+                    with: resolvedHome.personalRecommendations + resolvedHome.featuredRecommendations
+                )
+                self.startClassifyingFeaturedPlaylists(resolvedHome.featuredRecommendations)
+                self.startEnrichingPersonalRecommendationSubtitles(service: service)
+
+                if self.searchCategories.isEmpty {
+                    await self.loadSearchCategories(service: service)
+                }
+                self.startFetchingOfficialRadarPlaylists(service: service)
+            } catch MusicServiceClientError.authenticationRequired {
+                self.disconnect()
+                self.homeLoadPhase = .failed(MusicServiceClientError.authenticationRequired.localizedDescription)
+            } catch where self.isCancellationError(error) && Task.isCancelled {
+                return
+            } catch {
+                guard !Task.isCancelled, self.homeRefreshGeneration == generation else { return }
+                self.homeLoadPhase = .failed(error.localizedDescription)
+            }
         }
+
+        homeRefreshTask = task
+        await task.value
     }
 
     func loadSearchCategoriesIfNeeded(using speaker: SonosSpeaker) async {
@@ -837,15 +853,24 @@ final class NetEaseMusicStore {
         }
         guard isAuthorized, credentials != nil else { return }
 
+        searchGeneration &+= 1
+        let generation = searchGeneration
+        let isNewQuery = activeSearchQuery != trimmed
+        let previousPhase = isNewQuery ? .idle : searchLoadPhase
+        if isNewQuery {
+            searchResultsByCategory = [:]
+        }
         activeSearchQuery = trimmed
-        isSearching = true
-        searchErrorMessage = nil
+        searchLoadPhase = .loading
 
         let task = Task { [weak self] in
             guard let self else { return }
             defer {
-                if !Task.isCancelled {
-                    self.isSearching = false
+                if self.searchGeneration == generation {
+                    self.activeSearchTask = nil
+                    if self.searchLoadPhase == .loading {
+                        self.searchLoadPhase = previousPhase
+                    }
                 }
             }
 
@@ -854,7 +879,7 @@ final class NetEaseMusicStore {
                 if self.searchCategories.isEmpty {
                     await self.loadSearchCategories(service: service)
                 }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self.searchGeneration == generation else { return }
 
                 let categoriesToQuery = self.searchCategories.isEmpty
                     ? Self.fallbackSearchCategories
@@ -905,7 +930,7 @@ final class NetEaseMusicStore {
                                 authFailed = true
                                 group.cancelAll()
                                 self.disconnect()
-                                self.searchErrorMessage = MusicServiceClientError.authenticationRequired.localizedDescription
+                                self.searchLoadPhase = .failed(MusicServiceClientError.authenticationRequired.localizedDescription)
                                 break
                             }
                             if !error.isCancellation, firstError == nil {
@@ -922,7 +947,7 @@ final class NetEaseMusicStore {
                     }
                 }
 
-                guard !Task.isCancelled, isAuthorized else { return }
+                guard !Task.isCancelled, self.searchGeneration == generation, isAuthorized else { return }
 
                 if self.searchCategories.isEmpty {
                     self.searchCategories = categoriesToQuery.filter { aggregated[$0.id] != nil }
@@ -930,15 +955,18 @@ final class NetEaseMusicStore {
 
                 self.searchResultsByCategory = aggregated
                 if succeededCount == 0, let firstError {
-                    self.searchErrorMessage = firstError.localizedDescription
+                    self.searchLoadPhase = .failed(firstError.localizedDescription)
+                } else {
+                    self.searchLoadPhase = .loaded
                 }
             } catch MusicServiceClientError.authenticationRequired {
                 self.disconnect()
-                self.searchErrorMessage = MusicServiceClientError.authenticationRequired.localizedDescription
+                self.searchLoadPhase = .failed(MusicServiceClientError.authenticationRequired.localizedDescription)
+            } catch where error.isCancellation && Task.isCancelled {
+                return
             } catch {
-                if !error.isCancellation, !Task.isCancelled {
-                    self.searchErrorMessage = error.localizedDescription
-                }
+                guard !Task.isCancelled, self.searchGeneration == generation else { return }
+                self.searchLoadPhase = .failed(error.localizedDescription)
             }
         }
 
@@ -947,12 +975,12 @@ final class NetEaseMusicStore {
     }
 
     func clearSearch() {
+        searchGeneration &+= 1
         activeSearchTask?.cancel()
         activeSearchTask = nil
         activeSearchQuery = ""
         searchResultsByCategory = [:]
-        searchErrorMessage = nil
-        isSearching = false
+        searchLoadPhase = .idle
     }
 
     func cachedItems(forFolderID id: String) -> [MusicServiceItem] {
@@ -1833,8 +1861,13 @@ final class NetEaseMusicStore {
     func disconnect() {
         cancelAuthorization()
         clearSearch()
+        homeRefreshGeneration &+= 1
+        homeRefreshTask?.cancel()
+        homeRefreshTask = nil
+        libraryRefreshGeneration &+= 1
         libraryRefreshTask?.cancel()
         libraryRefreshTask = nil
+        exploreRefreshGeneration &+= 1
         exploreRefreshTask?.cancel()
         exploreRefreshTask = nil
         cachedRootBrowse = nil
@@ -1859,13 +1892,13 @@ final class NetEaseMusicStore {
         credentials = nil
         isAuthorized = false
         items = []
+        itemsLoadPhase = .idle
         homeContent = MusicServiceHomeContent()
-        homeErrorMessage = nil
+        homeLoadPhase = .idle
         libraryContent = MusicServiceLibraryContent()
-        hasLoadedLibrary = false
-        libraryErrorMessage = nil
+        libraryLoadPhase = .idle
         exploreContent = MusicServiceExploreContent()
-        exploreErrorMessage = nil
+        exploreLoadPhase = .idle
         searchCategories = []
         cachedFolderItemsByID = [:]
         resolvedSonosAlbumIDByWebAlbumID = [:]
@@ -2143,9 +2176,14 @@ final class NetEaseMusicStore {
             return
         }
 
-        isLoadingItems = true
+        let previousPhase = itemsLoadPhase
+        itemsLoadPhase = .loading
         errorMessage = nil
-        defer { isLoadingItems = false }
+        defer {
+            if itemsLoadPhase == .loading {
+                itemsLoadPhase = previousPhase
+            }
+        }
 
         do {
             let service = try await resolveServiceDescriptor(using: speaker)
@@ -2154,17 +2192,25 @@ final class NetEaseMusicStore {
                 credentials: currentCredentials,
                 containerID: id
             )
+            guard !Task.isCancelled else { return }
             if let refreshed = result.refreshedCredentials {
                 try? keychainStore.saveCredentials(refreshed)
                 credentials = refreshed
             }
             recordContainerPlayability(for: id, children: result.items)
             items = result.items.map(resolvedItem)
+            itemsLoadPhase = .loaded
+        } catch where error.isCancellation && Task.isCancelled {
+            return
         } catch MusicServiceClientError.authenticationRequired {
             disconnect()
-            errorMessage = MusicServiceClientError.authenticationRequired.localizedDescription
+            let message = MusicServiceClientError.authenticationRequired.localizedDescription
+            errorMessage = message
+            itemsLoadPhase = .failed(message)
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
+            itemsLoadPhase = .failed(error.localizedDescription)
         }
     }
 

@@ -47,6 +47,22 @@ struct MusicSearchResultsView: View {
         ]
     }
 
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var effectiveResultsByCategory: [String: [MusicServiceItem]] {
+        guard netEaseStore.activeSearchQuery == trimmedQuery else { return [:] }
+        return netEaseStore.searchResultsByCategory
+    }
+
+    private var effectiveSearchPhase: ContentLoadPhase {
+        guard netEaseStore.activeSearchQuery == trimmedQuery else {
+            return trimmedQuery.isEmpty ? .loaded : .idle
+        }
+        return netEaseStore.searchLoadPhase
+    }
+
     private var availableCategories: [MusicServiceSearchCategory] {
         netEaseStore.searchCategories
     }
@@ -55,15 +71,15 @@ struct MusicSearchResultsView: View {
         if let selectedCategoryID {
             return availableCategories.filter { $0.id == selectedCategoryID }
         }
-        return availableCategories.filter { !(netEaseStore.searchResultsByCategory[$0.id]?.isEmpty ?? true) }
+        return availableCategories.filter { !(effectiveResultsByCategory[$0.id]?.isEmpty ?? true) }
     }
 
     private var totalResultCount: Int {
-        netEaseStore.searchResultsByCategory.values.reduce(0) { $0 + $1.count }
+        effectiveResultsByCategory.values.reduce(0) { $0 + $1.count }
     }
 
     var body: some View {
-        Group {
+        ZStack {
             if !netEaseStore.isAuthorized {
                 EmptyStateView(
                     String(localized: "请先登录网易云音乐"),
@@ -76,9 +92,9 @@ struct MusicSearchResultsView: View {
                     systemImage: "hifispeaker",
                     description: String(localized: "请先连接同一局域网内的 Sonos 音箱后再使用云端搜索。")
                 )
-            } else if netEaseStore.isSearching && totalResultCount == 0 {
+            } else if totalResultCount == 0 && effectiveSearchPhase.showsSkeletonWhenEmpty {
                 searchSkeletonView
-            } else if let errorMessage = netEaseStore.searchErrorMessage {
+            } else if let errorMessage = effectiveSearchPhase.errorMessage {
                 EmptyStateView(
                     String(localized: "搜索失败"),
                     systemImage: "exclamationmark.triangle",
@@ -92,7 +108,7 @@ struct MusicSearchResultsView: View {
                         categoryFilterBar
 
                         ForEach(visibleCategories) { category in
-                            let items = netEaseStore.searchResultsByCategory[category.id] ?? []
+                            let items = effectiveResultsByCategory[category.id] ?? []
                             if !items.isEmpty {
                                 categorySection(category: category, items: items)
                             }
@@ -104,15 +120,17 @@ struct MusicSearchResultsView: View {
                 .scrollEdgeEffectStyle(.soft, for: .all)
                 .refreshable {
                     guard let speaker else { return }
-                    await netEaseStore.performSearch(query: query, using: speaker)
+                    await netEaseStore.performSearch(query: trimmedQuery, using: speaker)
                 }
             }
         }
-        .task(id: "\(speaker?.id ?? "")-\(query)") {
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: "\(speaker?.id ?? "")-\(speaker?.host ?? "")-\(trimmedQuery)") {
             guard let speaker else { return }
             async let webPlaylistsLoad: Void = netEaseStore.webAccountStore.loadCreatedPlaylistsIfNeeded()
-            if netEaseStore.activeSearchQuery != query || netEaseStore.searchResultsByCategory.isEmpty {
-                await netEaseStore.performSearch(query: query, using: speaker)
+            if netEaseStore.activeSearchQuery != trimmedQuery
+                || (!netEaseStore.searchLoadPhase.hasLoaded && !netEaseStore.searchLoadPhase.isLoading) {
+                await netEaseStore.performSearch(query: trimmedQuery, using: speaker)
             }
             _ = await webPlaylistsLoad
         }
@@ -172,7 +190,7 @@ struct MusicSearchResultsView: View {
                         categoryFilterToggle(title: String(localized: "全部"), categoryID: nil)
 
                         ForEach(availableCategories) { category in
-                            let count = netEaseStore.searchResultsByCategory[category.id]?.count ?? 0
+                            let count = effectiveResultsByCategory[category.id]?.count ?? 0
                             categoryFilterToggle(title: "\(category.title) (\(count))", categoryID: category.id)
                         }
                     }
@@ -481,7 +499,7 @@ struct MusicSearchResultsView: View {
 #Preview("搜索加载中") {
     let netEaseStore = NetEaseMusicStore()
     netEaseStore.isAuthorized = true
-    netEaseStore.isSearching = true
+    netEaseStore.searchLoadPhase = .loading
     netEaseStore.activeSearchQuery = "爵士"
 
     return MusicSearchResultsView(

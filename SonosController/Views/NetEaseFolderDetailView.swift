@@ -17,9 +17,8 @@ struct NetEaseFolderDetailView: View {
     var onLoadItems: ((String, SonosSpeaker) async throws -> [MusicServiceItem])? = nil
 
     @State private var items: [MusicServiceItem] = []
-    @State private var isLoading = false
-    @State private var errorMessage: String?
-    @State private var loadedKey: String?
+    @State private var loadPhase: ContentLoadPhase = .idle
+    @State private var activeFolderKey: String?
     @State private var resolvingLinkTask: Task<Void, Never>?
     @State private var resolvingLinkToastID: UUID?
     @State private var isShowingActionError = false
@@ -64,8 +63,34 @@ struct NetEaseFolderDetailView: View {
         ]
     }
 
+    private var currentFolderKey: String? {
+        speaker.map { "\($0.id)-\($0.host)-\(folder.id)" }
+    }
+
+    private var displayedItems: [MusicServiceItem] {
+        guard let currentFolderKey else { return [] }
+        if activeFolderKey == currentFolderKey {
+            return items
+        }
+        if onLoadItems == nil {
+            return netEaseStore.cachedItems(forFolderID: folder.id)
+        }
+        return []
+    }
+
+    private var effectiveLoadPhase: ContentLoadPhase {
+        guard let currentFolderKey else { return .idle }
+        if activeFolderKey == currentFolderKey {
+            return loadPhase
+        }
+        if onLoadItems == nil, !netEaseStore.cachedItems(forFolderID: folder.id).isEmpty {
+            return .loaded
+        }
+        return .idle
+    }
+
     private var trackItems: [MusicServiceItem] {
-        items.filter { !$0.isContainer }
+        displayedItems.filter { !$0.isContainer }
     }
 
     private var trimmedSearchQuery: String {
@@ -85,7 +110,7 @@ struct NetEaseFolderDetailView: View {
     }
 
     private var containerItems: [MusicServiceItem] {
-        items.filter { $0.isContainer }
+        displayedItems.filter { $0.isContainer }
     }
 
     private var usesFlowingGradientCover: Bool {
@@ -96,7 +121,7 @@ struct NetEaseFolderDetailView: View {
         if usesFlowingGradientCover {
             return nil
         }
-        return folder.artworkURL ?? items.first(where: { $0.artworkURL != nil })?.artworkURL
+        return folder.artworkURL ?? displayedItems.first(where: { $0.artworkURL != nil })?.artworkURL
     }
 
     private var resolvedDescription: String {
@@ -117,10 +142,10 @@ struct NetEaseFolderDetailView: View {
         if hasOnlySubContainers {
             return false
         }
-        if !items.isEmpty {
+        if !displayedItems.isEmpty {
             return trackItems.contains(where: \.canPlay)
         }
-        if !isLoading && loadedKey != nil {
+        if effectiveLoadPhase.hasLoaded {
             return false
         }
         return folder.canPlay && !netEaseStore.isKnownNonPlayableContainer(id: folder.id)
@@ -188,7 +213,7 @@ struct NetEaseFolderDetailView: View {
                     }
                 )
 
-                if let displayError = errorMessage ?? netEaseStore.errorMessage {
+                if let displayError = effectiveLoadPhase.errorMessage ?? netEaseStore.errorMessage {
                     Text(displayError)
                         .font(.callout)
                         .foregroundStyle(.red)
@@ -196,7 +221,7 @@ struct NetEaseFolderDetailView: View {
                         .padding(.top, contentPadding)
                 }
 
-                if isLoading && items.isEmpty {
+                if displayedItems.isEmpty && effectiveLoadPhase.showsSkeletonWhenEmpty {
                     LazyVStack(spacing: 0) {
                         ForEach(
                             Array(MusicServiceItem.skeletonTracks(prefix: "skeleton-folder", count: 8).enumerated()),
@@ -212,7 +237,7 @@ struct NetEaseFolderDetailView: View {
                     }
                     .padding(trackListPadding)
                     .skeletonLoading(accessibilityLabel: String(localized: "正在加载「\(folder.displayTitle)」"))
-                } else if items.isEmpty {
+                } else if displayedItems.isEmpty {
                     EmptyStateView(
                         String(localized: "暂无内容"),
                         systemImage: "music.note.list",
@@ -348,7 +373,7 @@ struct NetEaseFolderDetailView: View {
         .refreshable {
             await loadFolder(using: speaker, forceRefresh: true)
         }
-        .task(id: "\(speaker.id)-\(folder.id)") {
+        .task(id: "\(speaker.id)-\(speaker.host)-\(folder.id)") {
             isHeaderTitleVisible = true
             commandRouter?.registerFolderRefresh(id: folder.id) {
                 await loadFolder(using: speaker, forceRefresh: true)
@@ -547,8 +572,8 @@ struct NetEaseFolderDetailView: View {
     }
 
     private func loadFolder(using speaker: SonosSpeaker, forceRefresh: Bool = false) async {
-        let currentKey = "\(speaker.id)-\(folder.id)"
-        if !forceRefresh, loadedKey == currentKey, !items.isEmpty {
+        let currentKey = "\(speaker.id)-\(speaker.host)-\(folder.id)"
+        if !forceRefresh, activeFolderKey == currentKey, loadPhase.hasLoaded, !items.isEmpty {
             return
         }
 
@@ -556,19 +581,25 @@ struct NetEaseFolderDetailView: View {
             let cached = netEaseStore.cachedItems(forFolderID: folder.id)
             if !cached.isEmpty {
                 items = cached
-                loadedKey = currentKey
-                errorMessage = nil
+                activeFolderKey = currentKey
+                loadPhase = .loaded
                 return
             }
         }
 
-        if loadedKey != currentKey {
+        let isNewFolder = activeFolderKey != currentKey
+        if isNewFolder {
             items = []
+            activeFolderKey = currentKey
         }
 
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
+        let previousPhase: ContentLoadPhase = isNewFolder ? .idle : loadPhase
+        loadPhase = .loading
+        defer {
+            if activeFolderKey == currentKey && loadPhase == .loading {
+                loadPhase = previousPhase
+            }
+        }
 
         do {
             let fetched: [MusicServiceItem]
@@ -577,15 +608,15 @@ struct NetEaseFolderDetailView: View {
             } else {
                 fetched = try await netEaseStore.fetchFolderItems(id: folder.id, using: speaker)
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, activeFolderKey == currentKey else { return }
             items = fetched
-            loadedKey = currentKey
+            loadPhase = .loaded
             registerTrackArtworks(from: fetched, overwrite: false)
-        } catch where error.isCancellation {
+        } catch where error.isCancellation && Task.isCancelled {
             return
         } catch {
-            guard !Task.isCancelled else { return }
-            errorMessage = error.localizedDescription
+            guard !Task.isCancelled, activeFolderKey == currentKey else { return }
+            loadPhase = .failed(error.localizedDescription)
         }
     }
 

@@ -222,7 +222,10 @@ struct LocalSearchResultsView: View {
                 systemImage: "magnifyingglass",
                 description: String(localized: "输入关键词快速查找你的歌单、喜爱内容以及已浏览过的专辑与单曲。")
             )
-        } else if netEaseStore.isLoadingLibrary && netEaseStore.libraryContent.isEmpty && !hasMatches {
+        } else if speaker != nil
+                    && netEaseStore.libraryLoadPhase.showsSkeletonWhenEmpty
+                    && netEaseStore.libraryContent.isEmpty
+                    && !hasMatches {
             ProgressView("正在加载资料库…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !hasMatches {

@@ -3,6 +3,19 @@
     <channel>
         <title>SO!</title>
         <item>
+            <title>1.5.1</title>
+            <pubDate>Sat, 26 Dec 2026 03:07:00 +0800</pubDate>
+            <sparkle:version>3</sparkle:version>
+            <sparkle:shortVersionString>1.5.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>1.5.1（2026-12-26）</h3>
+<ul>
+<li>优化：引入统一的页面异步加载状态管理，首页、资料库、发现、歌单详情与云端搜索在首次加载前直接展示骨架屏并平滑过渡，消除空状态闪现与旧搜索结果残留。</li>
+<li>优化：同步歌词滚动视图改用完整布局容器，提升自动跟随滚动与拖动进度条定位歌词时的准确度与流畅度。</li>
+</ul>]]></description>
+            <enclosure url="https://github.com/Leon-Black/SO/releases/download/v1.5.1/SO-v1.5.1.zip" length="5243125" type="application/octet-stream" sparkle:edSignature="YaCZwWD7fAxU1+WkzIp0D8041a/qYzKAuu/p9xjRg0TYOSDTq0Nk+y6w+Ak99is3lcUJsrg/ZGM+jm7zHGqTDg=="/>
+        </item>
+        <item>
             <title>1.5.0</title>
             <pubDate>Sat, 26 Dec 2026 00:26:00 +0800</pubDate>
             <sparkle:version>2</sparkle:version>

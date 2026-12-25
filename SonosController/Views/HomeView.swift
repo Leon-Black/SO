@@ -42,21 +42,21 @@ struct HomeView: View {
         NetEaseAuthGateView(
             playerStore: playerStore,
             netEaseStore: netEaseStore,
-            unauthorizedDescription: netEaseStore.homeErrorMessage ?? String(localized: "登录后即可浏览专属推荐、精选推荐并推送到 Sonos 音箱播放。")
+            unauthorizedDescription: netEaseStore.homeLoadPhase.errorMessage ?? String(localized: "登录后即可浏览专属推荐、精选推荐并推送到 Sonos 音箱播放。")
         ) { speaker in
             authorizedContent(using: speaker)
         }
     }
 
     private func authorizedContent(using speaker: SonosSpeaker) -> some View {
-        Group {
-            if netEaseStore.isLoadingHome && netEaseStore.homeContent.isEmpty {
+        ZStack {
+            if netEaseStore.homeContent.isEmpty && netEaseStore.homeLoadPhase.showsSkeletonWhenEmpty {
                 homeSkeletonView
             } else if netEaseStore.homeContent.isEmpty {
                 EmptyStateView(
                     String(localized: "暂无推荐内容"),
                     systemImage: "music.note.list",
-                    description: netEaseStore.homeErrorMessage ?? String(localized: "未能从网易云音乐获取到首页推荐。")
+                    description: netEaseStore.homeLoadPhase.errorMessage ?? String(localized: "未能从网易云音乐获取到首页推荐。")
                 ) {
                     Button("重新加载") {
                         Task {
@@ -67,7 +67,7 @@ struct HomeView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: sectionSpacing) {
-                        if let errorMessage = netEaseStore.homeErrorMessage {
+                        if let errorMessage = netEaseStore.homeLoadPhase.errorMessage {
                             Text(errorMessage)
                                 .font(.callout)
                                 .foregroundStyle(.red)
@@ -90,7 +90,8 @@ struct HomeView: View {
                 }
             }
         }
-        .task(id: speaker.id) {
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: "\(speaker.id)-\(speaker.host)") {
             await netEaseStore.loadHomeIfNeeded(using: speaker)
         }
         .onChange(of: scenePhase) { _, newPhase in

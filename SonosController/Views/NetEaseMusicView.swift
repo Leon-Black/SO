@@ -10,14 +10,15 @@ struct NetEaseMusicView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Group {
+        ZStack {
             if !netEaseStore.isAuthorized {
                 authorizationView
             } else {
                 browserView
             }
         }
-        .task(id: speaker.id) {
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: "\(speaker.id)-\(speaker.host)") {
             await netEaseStore.loadRootIfNeeded(using: speaker)
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -104,7 +105,7 @@ struct NetEaseMusicView: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.borderless)
-                .disabled(netEaseStore.isLoadingItems)
+                .disabled(netEaseStore.itemsLoadPhase.isLoading)
                 .help("刷新当前目录")
 
                 Menu {
@@ -139,7 +140,7 @@ struct NetEaseMusicView: View {
                 Divider()
             }
 
-            if netEaseStore.isLoadingItems && netEaseStore.items.isEmpty {
+            if netEaseStore.items.isEmpty && netEaseStore.itemsLoadPhase.showsSkeletonWhenEmpty {
                 List(MusicServiceItem.skeletonTracks(prefix: "skeleton-netease", count: 8)) { item in
                     rowView(for: item, isSkeleton: true)
                 }

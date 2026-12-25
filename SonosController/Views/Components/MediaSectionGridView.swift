@@ -86,8 +86,7 @@ struct MediaSectionGridView: View {
     @Bindable var netEaseStore: NetEaseMusicStore
     let sections: [MediaGridSection]
     @Binding var displayMode: MediaSectionDisplayMode
-    let isLoading: Bool
-    let errorMessage: String?
+    let loadPhase: ContentLoadPhase
     let unauthorizedDescription: String
     let loadingTitle: String
     let emptyTitle: String
@@ -153,19 +152,23 @@ struct MediaSectionGridView: View {
         sections.allSatisfy { $0.items.isEmpty }
     }
 
+    private var showsSkeleton: Bool {
+        isEmpty && loadPhase.showsSkeletonWhenEmpty
+    }
+
     var body: some View {
         NetEaseAuthGateView(
             playerStore: playerStore,
             netEaseStore: netEaseStore,
-            unauthorizedDescription: errorMessage ?? unauthorizedDescription
+            unauthorizedDescription: loadPhase.errorMessage ?? unauthorizedDescription
         ) { speaker in
             authorizedContent(using: speaker)
         }
     }
 
     private func authorizedContent(using speaker: SonosSpeaker) -> some View {
-        Group {
-            if isLoading && isEmpty {
+        ZStack {
+            if showsSkeleton {
                 ScrollView {
                     VStack(alignment: .leading, spacing: sectionSpacing) {
                         ForEach(MediaGridSection.skeletonSections) { section in
@@ -186,7 +189,7 @@ struct MediaSectionGridView: View {
                 EmptyStateView(
                     emptyTitle,
                     systemImage: emptySystemImage,
-                    description: errorMessage ?? emptyDescription
+                    description: loadPhase.errorMessage ?? emptyDescription
                 ) {
                     if let emptyActionTitle, let onEmptyAction {
                         Button(emptyActionTitle) {
@@ -203,7 +206,7 @@ struct MediaSectionGridView: View {
             } else if displayMode == .grid {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: itemSpacing) {
-                        if let errorMessage {
+                        if let errorMessage = loadPhase.errorMessage {
                             Text(errorMessage)
                                 .font(.callout)
                                 .foregroundStyle(.red)
@@ -267,7 +270,7 @@ struct MediaSectionGridView: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
-                        if let errorMessage {
+                        if let errorMessage = loadPhase.errorMessage {
                             Text(errorMessage)
                                 .font(.callout)
                                 .foregroundStyle(.red)
@@ -309,7 +312,8 @@ struct MediaSectionGridView: View {
                 }
             }
         }
-        .task(id: speaker.id) {
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: "\(speaker.id)-\(speaker.host)") {
             await onLoadIfNeeded(speaker)
         }
         .toolbar {
@@ -528,8 +532,7 @@ struct MediaSectionGridView: View {
         netEaseStore: netEaseStore,
         sections: sections,
         displayMode: .constant(.grid),
-        isLoading: false,
-        errorMessage: nil,
+        loadPhase: .loaded,
         unauthorizedDescription: "登录后即可浏览媒体内容。",
         loadingTitle: "正在加载…",
         emptyTitle: "暂无内容",

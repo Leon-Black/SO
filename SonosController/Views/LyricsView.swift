@@ -114,7 +114,7 @@ struct LyricsView: View, Equatable {
             )
 
             ScrollView(.vertical) {
-                LazyVStack(
+                VStack(
                     alignment: style.stackAlignment,
                     spacing: style.lineSpacing
                 ) {
