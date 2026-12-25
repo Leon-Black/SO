@@ -9,6 +9,7 @@ xcuserdata/
 *.xcscmblueprint
 *.xccheckout
 build/
+Build/
 DerivedData/
 *.moved-aside
 *.pbxuser

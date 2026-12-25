@@ -25,6 +25,7 @@ final class NetEaseMusicStore {
     var homeErrorMessage: String?
 
     var libraryContent = MusicServiceLibraryContent()
+    private(set) var hasLoadedLibrary = false
     var isLoadingLibrary = false
     var libraryErrorMessage: String?
 
@@ -129,6 +130,9 @@ final class NetEaseMusicStore {
 
     /// 合并 Sonos 官方音乐库分组与网易云直连账号的「我收藏的专辑」，按固定顺序展示。
     var displayLibrarySections: [MusicServiceLibrarySection] {
+        guard !libraryContent.isEmpty || hasLoadedLibrary else {
+            return []
+        }
         var sections = libraryContent.sections
         let webAlbumItems = webAccountStore.collectedAlbums.map(Self.makeLibraryAlbumItem(from:))
         if !webAlbumItems.isEmpty {
@@ -613,15 +617,10 @@ final class NetEaseMusicStore {
 
     func loadLibraryIfNeeded(using speaker: SonosSpeaker) async {
         guard isAuthorized else { return }
-        if webAccountStore.isSignedIn {
-            async let webAlbumsTask: Void = webAccountStore.loadCollectedAlbumsIfNeeded(forceRefresh: false)
-            if libraryContent.isEmpty && !isLoadingLibrary {
-                await refreshLibrary(using: speaker)
-            }
-            await webAlbumsTask
-        } else {
-            guard libraryContent.isEmpty, !isLoadingLibrary else { return }
+        if libraryContent.isEmpty && !isLoadingLibrary {
             await refreshLibrary(using: speaker)
+        } else if webAccountStore.isSignedIn {
+            await webAccountStore.loadCollectedAlbumsIfNeeded(forceRefresh: false)
         }
     }
 
@@ -732,6 +731,7 @@ final class NetEaseMusicStore {
                 await webAlbumsRefresh
                 guard !Task.isCancelled, self.libraryRefreshGeneration == generation else { return }
                 self.libraryContent = resolvedLibrary
+                self.hasLoadedLibrary = true
                 self.syncPinnedPlaylists(with: self.displayLibrarySections.flatMap(\.items))
             } catch MusicServiceClientError.authenticationRequired {
                 self.disconnect()
@@ -1862,6 +1862,7 @@ final class NetEaseMusicStore {
         homeContent = MusicServiceHomeContent()
         homeErrorMessage = nil
         libraryContent = MusicServiceLibraryContent()
+        hasLoadedLibrary = false
         libraryErrorMessage = nil
         exploreContent = MusicServiceExploreContent()
         exploreErrorMessage = nil

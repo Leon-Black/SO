@@ -1,0 +1,21 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>SO!</title>
+        <item>
+            <title>1.5.0</title>
+            <pubDate>Sat, 26 Dec 2026 00:26:00 +0800</pubDate>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>1.5.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>1.5.0（2026-12-26）</h3>
+<ul>
+<li>新增：macOS 端接入 Sparkle 应用内自动更新，菜单栏新增「检查更新…」入口，支持查看更新内容、自动下载安装以及备用镜像源回退。</li>
+<li>新增：macOS 端原生「关于 SO!」窗口，展示版本、版权信息与可点击的项目主页链接。</li>
+<li>优化：加强专辑封面图片完整性校验，避免损坏或截断的图片数据被写入本地缓存。</li>
+<li>修复：优化资料库首次加载状态判断，避免资料库加载完成前提前闪现部分分组。</li>
+</ul>]]></description>
+            <enclosure url="https://github.com/Leon-Black/SO/releases/download/v1.5.0/SO-v1.5.0.zip" length="5243030" type="application/octet-stream" sparkle:edSignature="y3aIadlLULUXpF9J2fOivb5EgA/YXRGXTurbl+/6QgqG3NleUh1uNG9BDCcLVD1qTxu2pYC63v5sVkgLUUt3Cw=="/>
+        </item>
+    </channel>
+</rss>

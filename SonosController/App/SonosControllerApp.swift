@@ -6,6 +6,9 @@ struct SonosControllerApp: App {
     @State private var commandRouter = KeyboardCommandRouter()
     @State private var toastStore = ToastStore()
     @State private var activeWindowCount = 0
+    #if os(macOS) && canImport(Sparkle)
+    @State private var updateController = SparkleUpdateController()
+    #endif
 
     var body: some Scene {
         #if os(macOS)
@@ -14,6 +17,19 @@ struct SonosControllerApp: App {
                 .frame(minHeight: 640)
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("关于 SO!") {
+                    AboutPanelPresenter.show()
+                }
+            }
+            #if canImport(Sparkle)
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") {
+                    updateController.checkForUpdates()
+                }
+                .disabled(!updateController.canCheckForUpdates)
+            }
+            #endif
             PlayerCommands(store: store, router: commandRouter)
         }
         .defaultSize(width: 1048, height: 640)

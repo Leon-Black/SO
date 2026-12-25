@@ -15,5 +15,9 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>用于发现并控制同一局域网内的 Sonos 音箱。</string>
+	<key>SUFeedURL</key>
+	<string>https://leon-black.github.io/SO/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>qHGi20r55RS9Wv8+ijNaqYVXM5aUiDqoJ+Bpff/louo=</string>
 </dict>
 </plist>

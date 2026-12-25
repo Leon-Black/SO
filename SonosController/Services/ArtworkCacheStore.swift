@@ -311,24 +311,24 @@ final class ArtworkCacheStore: Sendable {
 
         let bytes = [UInt8](data.prefix(12))
 
-        // PNG：必须包含标准的 IEND 结束数据块。
+        // PNG：必须包含标准的 IEND 结束数据块及其 4 字节校验和。
         if bytes.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
             let tail = data.suffix(min(data.count, 64))
             let iendHeader = Data([0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44])
-            if let range = tail.range(of: iendHeader),
-               tail.distance(from: range.upperBound, to: tail.endIndex) >= 4 {
-                return true
+            guard let range = tail.range(of: iendHeader),
+                  tail.distance(from: range.upperBound, to: tail.endIndex) >= 4 else {
+                return false
             }
-            return canDecodeImageData(data)
+            return hasCompleteImageSource(data)
         }
 
-        // JPEG：优先检查尾部 EOI（FF D9）结束标记；若尾部含额外元数据则回退给系统解码器实测。
+        // JPEG：尾部必须包含 EOI（FF D9）结束标记，缺失则直接判定为截断数据。
         if bytes[0] == 0xFF && bytes[1] == 0xD8 {
             let tail = data.suffix(min(data.count, 64))
-            if tail.range(of: Data([0xFF, 0xD9])) != nil {
-                return true
+            guard tail.range(of: Data([0xFF, 0xD9])) != nil else {
+                return false
             }
-            return canDecodeImageData(data)
+            return hasCompleteImageSource(data)
         }
 
         // WebP：RIFF 头部声明的文件长度必须已完整接收。
@@ -338,25 +338,30 @@ final class ArtworkCacheStore: Sendable {
                 | (UInt32(bytes[5]) << 8)
                 | (UInt32(bytes[6]) << 16)
                 | (UInt32(bytes[7]) << 24)
-            return data.count >= Int(declaredSize) + 8
+            guard data.count >= Int(declaredSize) + 8 else {
+                return false
+            }
+            return hasCompleteImageSource(data)
         }
 
         // GIF：必须以 0x3B 结束标记结尾。
         if bytes.starts(with: [0x47, 0x49, 0x46, 0x38]) {
             let tail = data.suffix(min(data.count, 16))
-            if tail.last(where: { $0 != 0x00 }) == 0x3B {
-                return true
+            guard tail.last(where: { $0 != 0x00 }) == 0x3B else {
+                return false
             }
-            return canDecodeImageData(data)
+            return hasCompleteImageSource(data)
         }
 
-        // 其他图片格式（如 HEIC、TIFF 等）：校验能否解析出有效图像尺寸。
-        return canDecodeImageData(data)
+        // 其他图片格式（如 HEIC、TIFF 等）：校验图像源状态完整且能解析出有效图像尺寸。
+        return hasCompleteImageSource(data)
     }
 
-    private static func canDecodeImageData(_ data: Data) -> Bool {
+    private static func hasCompleteImageSource(_ data: Data) -> Bool {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetStatus(source) == .statusComplete,
               CGImageSourceGetCount(source) > 0,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int else {
