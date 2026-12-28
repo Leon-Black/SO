@@ -63,6 +63,7 @@ struct MediaItemCardView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityHidden(true)
         }
 
         #if os(macOS)
@@ -113,6 +114,7 @@ struct MediaItemCardView: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(item.subtitle.isEmpty || item.isArtist ? item.title : String(localized: "\(item.title)，\(item.subtitle)"))
         .overlay(alignment: .bottomTrailing) {
             if item.supportsHoverPlay && isHovering {
                 Button {

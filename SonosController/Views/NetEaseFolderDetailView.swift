@@ -382,19 +382,12 @@ struct NetEaseFolderDetailView: View {
             await loadFolder(using: speaker)
             _ = await webPlaylistsLoad
         }
-        .alert("操作失败", isPresented: $isShowingActionError) {
-            if actionErrorNeedsWebLogin {
-                Button("重新扫码登录") {
-                    actionErrorNeedsWebLogin = false
-                    netEaseStore.webAccountStore.isShowingLoginSheet = true
-                }
-            }
-            Button("确定", role: .cancel) {
-                actionErrorNeedsWebLogin = false
-            }
-        } message: {
-            Text(actionErrorMessage)
-        }
+        .netEaseActionErrorAlert(
+            isPresented: $isShowingActionError,
+            message: actionErrorMessage,
+            needsWebLogin: $actionErrorNeedsWebLogin,
+            webAccountStore: netEaseStore.webAccountStore
+        )
         .onDisappear {
             commandRouter?.unregisterFolderRefresh(id: folder.id)
             resolvingLinkTask?.cancel()

@@ -30,8 +30,8 @@ struct LibraryView: View {
             displayMode: $displayMode,
             loadPhase: netEaseStore.libraryLoadPhase,
             unauthorizedDescription: String(localized: "登录后即可浏览我创建的歌单，以及我喜爱的歌单、专辑、艺人与播客，并推送到 Sonos 音箱播放。"),
-            loadingTitle: String(localized: "正在加载音乐库…"),
-            emptyTitle: String(localized: "暂无音乐库内容"),
+            loadingTitle: String(localized: "正在加载资料库…"),
+            emptyTitle: String(localized: "暂无资料库内容"),
             emptySystemImage: "music.note.square.stack",
             emptyDescription: String(localized: "未能从网易云音乐获取到你的歌单与喜爱内容。"),
             onLoadIfNeeded: { speaker in

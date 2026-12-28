@@ -85,10 +85,12 @@ struct NativeContextMenuContainer<Content: View>: UIViewRepresentable {
 
         let hostingController = UIHostingController(
             rootView: HostedContent(
+                colorScheme: context.environment.colorScheme,
                 redactionReasons: context.environment.redactionReasons,
                 content: content()
             )
         )
+        hostingController.overrideUserInterfaceStyle = context.environment.colorScheme == .dark ? .dark : .light
         hostingController.view.backgroundColor = .clear
         hostingController.safeAreaRegions = []
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
@@ -120,12 +122,28 @@ struct NativeContextMenuContainer<Content: View>: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.hostingController?.overrideUserInterfaceStyle =
+            context.environment.colorScheme == .dark ? .dark : .light
         context.coordinator.hostingController?.rootView = HostedContent(
+            colorScheme: context.environment.colorScheme,
             redactionReasons: context.environment.redactionReasons,
             content: content()
         )
         context.coordinator.tapGesture?.isEnabled = onTap != nil
         updateAccessibility(on: uiView)
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        for interaction in uiView.interactions where interaction is UIContextMenuInteraction {
+            uiView.removeInteraction(interaction)
+        }
+        if let tapGesture = coordinator.tapGesture {
+            uiView.removeGestureRecognizer(tapGesture)
+            coordinator.tapGesture = nil
+        }
+        coordinator.hostingController?.view.removeFromSuperview()
+        coordinator.hostingController = nil
+        coordinator.interactionView = nil
     }
 
     func sizeThatFits(
@@ -168,11 +186,13 @@ struct NativeContextMenuContainer<Content: View>: UIViewRepresentable {
     }
 
     fileprivate struct HostedContent: View {
+        let colorScheme: ColorScheme
         let redactionReasons: RedactionReasons
         let content: Content
 
         var body: some View {
             content
+                .environment(\.colorScheme, colorScheme)
                 .redacted(reason: redactionReasons)
         }
     }

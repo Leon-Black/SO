@@ -64,8 +64,17 @@ struct MusicServiceItem: Identifiable, Hashable, Sendable {
         "search"
     ]
 
+    /// 编排电台（如网易云私人 FM）：由音箱按原生电台地址自主续播，不展开为静态歌单，也不加入本地播放队列。
+    var isProgrammedRadio: Bool {
+        isPersonalFM || (itemType.lowercased() == "program" && !canEnumerate)
+    }
+
+    var supportsQueueInsertion: Bool {
+        !isProgrammedRadio
+    }
+
     var isBrowsable: Bool {
-        isContainer && canEnumerate
+        isContainer && canEnumerate && !isProgrammedRadio
     }
 
     func withCanPlay(_ canPlay: Bool) -> MusicServiceItem {
@@ -146,7 +155,7 @@ struct MusicServiceItem: Identifiable, Hashable, Sendable {
     static func matchesPersonalFM(id: String, title: String) -> Bool {
         let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let normalizedID = id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let keywords = ["私人fm", "私人 fm", "private fm", "私人漫游", "漫游电台"]
+        let keywords = ["私人fm", "私人 fm", "private fm", "privatefm", "私人漫游", "漫游电台"]
         if keywords.contains(where: { normalizedTitle.contains($0) || normalizedID.contains($0) }) {
             return true
         }

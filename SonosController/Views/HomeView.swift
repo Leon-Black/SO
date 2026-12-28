@@ -148,13 +148,14 @@ struct HomeView: View {
             ScrollView(.horizontal) {
                 HStack(spacing: itemSpacing) {
                     ForEach(netEaseStore.displayPersonalRecommendations) { item in
+                        let resolvedItem = netEaseStore.resolvedItem(item)
                         FeaturedRecommendCardView(
-                            item: item,
+                            item: resolvedItem,
                             onOpen: onOpenItem,
                             onPlay: onPlayItem,
                             onEnqueue: onEnqueueItem,
-                            onUnlike: netEaseStore.collectedSectionKind(for: item) != nil ? onUnlikeItem : nil,
-                            isPinned: netEaseStore.isPinned(item),
+                            onUnlike: netEaseStore.collectedSectionKind(for: resolvedItem) != nil ? onUnlikeItem : nil,
+                            isPinned: netEaseStore.isPinned(resolvedItem),
                             onTogglePin: { netEaseStore.togglePinned($0) }
                         )
                     }
@@ -219,7 +220,6 @@ struct HomeView: View {
                             Image(systemName: "chevron.right")
 								.font(.callout.weight(.semibold))
                         }
-                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -230,8 +230,9 @@ struct HomeView: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: itemSpacing) {
                     ForEach(items) { item in
+                        let resolvedItem = netEaseStore.resolvedItem(item)
                         MediaItemCardView(
-                            item: item,
+                            item: resolvedItem,
                             onOpen: onOpenItem,
                             onPlay: onPlayItem,
                             onEnqueue: onEnqueueItem,

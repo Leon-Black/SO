@@ -73,7 +73,6 @@ enum HomeNavigationRoute: Hashable {
 }
 
 enum DetailRoute: Hashable {
-    case section(SidebarSection)
     case homeSection(HomePlaylistSectionDestination)
     case folder(MusicServiceBreadcrumb)
     case search(query: String, scope: GlobalSearchScope)

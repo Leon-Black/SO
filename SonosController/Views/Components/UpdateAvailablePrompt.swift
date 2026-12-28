@@ -39,6 +39,7 @@ private struct ReleaseNotesWebView: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.suppressesIncrementalRendering = true
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.setValue(false, forKey: "drawsBackground")
@@ -129,15 +130,37 @@ private struct ReleaseNotesWebView: NSViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
         ) {
-            if navigationAction.navigationType == .linkActivated,
-               let targetURL = navigationAction.request.url,
-               let scheme = targetURL.scheme?.lowercased(),
-               scheme == "https" || scheme == "http" {
-                NSWorkspace.shared.open(targetURL)
+            if navigationAction.navigationType == .linkActivated {
+                if let targetURL = navigationAction.request.url,
+                   let scheme = targetURL.scheme?.lowercased(),
+                   scheme == "https" || scheme == "http" {
+                    NSWorkspace.shared.open(targetURL)
+                }
                 decisionHandler(.cancel)
                 return
             }
-            decisionHandler(.allow)
+
+            guard navigationAction.navigationType == .other,
+                  navigationAction.targetFrame?.isMainFrame != false,
+                  let targetURL = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+
+            if loadedHTML != nil, targetURL.absoluteString == "about:blank" {
+                decisionHandler(.allow)
+                return
+            }
+
+            if let loadedURL,
+               let scheme = targetURL.scheme?.lowercased(),
+               (scheme == "https" || scheme == "http"),
+               targetURL == loadedURL {
+                decisionHandler(.allow)
+                return
+            }
+
+            decisionHandler(.cancel)
         }
     }
 }
@@ -149,7 +172,7 @@ private struct UpdateAvailablePromptView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 18) {
-                appIcon
+                UpdatePromptAppIcon()
                     .frame(width: 64, height: 64)
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -222,21 +245,6 @@ private struct UpdateAvailablePromptView: View {
         }
         return String(localized: "安装更新")
     }
-
-    @ViewBuilder
-    private var appIcon: some View {
-        if let icon = NSApp.applicationIconImage {
-            Image(nsImage: icon)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-        } else {
-            Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(.tint)
-        }
-    }
 }
 
 @MainActor
@@ -249,7 +257,7 @@ final class UpdateAvailableWindowController: NSWindowController, NSWindowDelegat
         completion: @escaping (UpdateAvailableDecision) -> Void
     ) {
         self.completion = completion
-        let window = Self.makeWindow()
+        let window = UpdatePromptWindowFactory.makeWindow(width: 480, title: String(localized: "软件更新"))
         super.init(window: window)
         window.delegate = self
         let hosting = NSHostingController(rootView: UpdateAvailablePromptView(presentation: presentation) { [weak self] decision in
@@ -294,22 +302,6 @@ final class UpdateAvailableWindowController: NSWindowController, NSWindowDelegat
             window?.close()
         }
         completion?(decision)
-    }
-
-    private static func makeWindow() -> NSWindow {
-        let window = EscapeClosableWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 180),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = String(localized: "软件更新")
-        window.isReleasedWhenClosed = false
-        window.isRestorable = false
-        window.standardWindowButton(.closeButton)?.isEnabled = true
-        window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
-        window.standardWindowButton(.zoomButton)?.isEnabled = false
-        return window
     }
 }
 #endif

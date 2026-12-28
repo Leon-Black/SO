@@ -13,11 +13,6 @@ final class NetEaseMusicStore {
     var isAuthorized = false
     var isAuthorizing = false
     var pendingAuthorizationURL: URL?
-    var itemsLoadPhase: ContentLoadPhase = .idle
-    var items: [MusicServiceItem] = []
-    var breadcrumbs: [MusicServiceBreadcrumb] = [
-        MusicServiceBreadcrumb(id: "root", title: String(localized: "网易云音乐"))
-    ]
     var errorMessage: String?
 
     var homeContent = MusicServiceHomeContent()
@@ -76,6 +71,10 @@ final class NetEaseMusicStore {
     private var radarFetchTask: Task<Void, Never>?
     private var personalRecommendationEnrichTask: Task<Void, Never>?
     private var enrichedPersonalSubtitleIDs: Set<String> = []
+    private var pendingSubtitleEnrichIDs: [String] = []
+    private var inFlightSubtitleEnrichIDs: Set<String> = []
+    private var cachedFolderAccessOrder: [String] = []
+    private let maxCachedFolderEntries = 60
     private var homeRefreshTask: Task<Void, Never>?
     private var homeRefreshGeneration: UInt64 = 0
     private var libraryRefreshTask: Task<Void, Never>?
@@ -85,18 +84,6 @@ final class NetEaseMusicStore {
     private var cachedRootBrowse: (items: [MusicServiceItem], fetchedAt: Date)?
     private var likedSongsTrackIDs: Set<String> = []
     private var resolvedSonosAlbumIDByWebAlbumID: [String: String] = [:]
-
-    var currentFolderID: String {
-        breadcrumbs.last?.id ?? "root"
-    }
-
-    var currentFolderTitle: String {
-        breadcrumbs.last?.title ?? String(localized: "网易云音乐")
-    }
-
-    var canNavigateBack: Bool {
-        breadcrumbs.count > 1
-    }
 
     var displayPersonalRecommendations: [MusicServiceItem] {
         var result = homeContent.personalRecommendations
@@ -218,7 +205,6 @@ final class NetEaseMusicStore {
         let inserted = nonPlayableContainerIDs.insert(id).inserted
         guard inserted else { return }
 
-        items = items.map { $0.id == id ? $0.withCanPlay(false) : $0 }
         homeContent.personalRecommendations = homeContent.personalRecommendations.map {
             $0.id == id ? $0.withCanPlay(false) : $0
         }
@@ -260,20 +246,6 @@ final class NetEaseMusicStore {
 
     func isPinned(_ breadcrumb: MusicServiceBreadcrumb) -> Bool {
         pinnedPlaylists.contains { Self.matchesPinnedEntry($0, breadcrumb) }
-    }
-
-    func isPinned(id: String) -> Bool {
-        let targetCoreID = Self.extractCoreNumericID(from: id)
-        return pinnedPlaylists.contains { entry in
-            if entry.id == id {
-                return true
-            }
-            if let targetCoreID,
-               let entryCoreID = Self.extractCoreNumericID(from: entry.id) {
-                return entryCoreID == targetCoreID
-            }
-            return false
-        }
     }
 
     func togglePinned(_ item: MusicServiceItem) {
@@ -580,11 +552,6 @@ final class NetEaseMusicStore {
         return decoded
     }
 
-    func loadRootIfNeeded(using speaker: SonosSpeaker) async {
-        guard isAuthorized, items.isEmpty, !itemsLoadPhase.hasLoaded, !itemsLoadPhase.isLoading else { return }
-        await loadFolder(id: currentFolderID, using: speaker)
-    }
-
     func loadHomeIfNeeded(using speaker: SonosSpeaker) async {
         guard isAuthorized else { return }
         if !homeLoadPhase.hasLoaded && homeContent.isEmpty {
@@ -671,7 +638,7 @@ final class NetEaseMusicStore {
             } catch MusicServiceClientError.authenticationRequired {
                 self.disconnect()
                 self.exploreLoadPhase = .failed(MusicServiceClientError.authenticationRequired.localizedDescription)
-            } catch where self.isCancellationError(error) && Task.isCancelled {
+            } catch where error.isCancellation && Task.isCancelled {
                 return
             } catch {
                 guard !Task.isCancelled, self.exploreRefreshGeneration == generation else { return }
@@ -730,7 +697,7 @@ final class NetEaseMusicStore {
             } catch MusicServiceClientError.authenticationRequired {
                 self.disconnect()
                 self.libraryLoadPhase = .failed(MusicServiceClientError.authenticationRequired.localizedDescription)
-            } catch where self.isCancellationError(error) && Task.isCancelled {
+            } catch where error.isCancellation && Task.isCancelled {
                 return
             } catch {
                 guard !Task.isCancelled, self.libraryRefreshGeneration == generation else { return }
@@ -799,7 +766,7 @@ final class NetEaseMusicStore {
                 )
                 guard !Task.isCancelled, self.homeRefreshGeneration == generation else { return }
 
-                let resolvedHome = await self.buildHomeContent(
+                let resolvedHome = try await self.buildHomeContent(
                     from: rootItems,
                     service: service,
                     speaker: speaker
@@ -807,6 +774,10 @@ final class NetEaseMusicStore {
                 guard !Task.isCancelled, self.homeRefreshGeneration == generation else { return }
                 self.homeContent = resolvedHome
                 self.homeLoadPhase = .loaded
+                self.personalRecommendationEnrichTask?.cancel()
+                self.personalRecommendationEnrichTask = nil
+                self.pendingSubtitleEnrichIDs = []
+                self.inFlightSubtitleEnrichIDs = []
                 self.enrichedPersonalSubtitleIDs = []
                 self.syncPinnedPlaylists(
                     with: resolvedHome.personalRecommendations + resolvedHome.featuredRecommendations
@@ -821,7 +792,7 @@ final class NetEaseMusicStore {
             } catch MusicServiceClientError.authenticationRequired {
                 self.disconnect()
                 self.homeLoadPhase = .failed(MusicServiceClientError.authenticationRequired.localizedDescription)
-            } catch where self.isCancellationError(error) && Task.isCancelled {
+            } catch where error.isCancellation && Task.isCancelled {
                 return
             } catch {
                 guard !Task.isCancelled, self.homeRefreshGeneration == generation else { return }
@@ -831,16 +802,6 @@ final class NetEaseMusicStore {
 
         homeRefreshTask = task
         await task.value
-    }
-
-    func loadSearchCategoriesIfNeeded(using speaker: SonosSpeaker) async {
-        guard isAuthorized, searchCategories.isEmpty else { return }
-        do {
-            let service = try await resolveServiceDescriptor(using: speaker)
-            await loadSearchCategories(service: service)
-        } catch {
-            // 忽略预加载失败，实际搜索时再处理
-        }
     }
 
     func performSearch(query: String, using speaker: SonosSpeaker) async {
@@ -1447,8 +1408,8 @@ final class NetEaseMusicStore {
                 }
                 recordContainerPlayability(for: id, children: rawItems)
                 let resolved = rawItems.map(resolvedItem)
-                cachedFolderItemsByID[id] = resolved
-                cachedFolderItemsByID[resolvedContainerID] = resolved
+                cacheFolderItems(resolved, forKey: id)
+                cacheFolderItems(resolved, forKey: resolvedContainerID)
                 recordFavoriteMetadata(from: resolved, folderID: id)
                 syncPinnedPlaylists(with: resolved)
                 return resolved
@@ -1462,7 +1423,7 @@ final class NetEaseMusicStore {
             applyRefreshedCredentials(result.refreshedCredentials)
             recordContainerPlayability(for: id, children: result.items)
             let resolved = result.items.map(resolvedItem)
-            cachedFolderItemsByID[id] = resolved
+            cacheFolderItems(resolved, forKey: id)
             recordFavoriteMetadata(from: resolved, folderID: id)
             syncPinnedPlaylists(with: resolved)
             if let personalItem = displayPersonalRecommendations.first(where: { $0.id == id }),
@@ -1557,8 +1518,8 @@ final class NetEaseMusicStore {
         )
         if let prefetchedItems {
             let resolvedChildren = prefetchedItems.map(resolvedItem)
-            cachedFolderItemsByID[item.id] = resolvedChildren
-            cachedFolderItemsByID[resolvedID] = resolvedChildren
+            cacheFolderItems(resolvedChildren, forKey: item.id)
+            cacheFolderItems(resolvedChildren, forKey: resolvedID)
         }
         return MusicServiceItem(
             id: resolvedID,
@@ -1878,7 +1839,13 @@ final class NetEaseMusicStore {
         radarFetchTask = nil
         personalRecommendationEnrichTask?.cancel()
         personalRecommendationEnrichTask = nil
+        pendingSubtitleEnrichIDs = []
+        inFlightSubtitleEnrichIDs = []
         enrichedPersonalSubtitleIDs = []
+        cachedFolderAccessOrder = []
+        Task { [musicServiceClient] in
+            await musicServiceClient.clearCachedCredentials(forServiceID: Self.netEaseServiceID)
+        }
         isClassifyingFeaturedPlaylists = false
         featuredSections = []
         promotedPersonalItemIDs = []
@@ -1891,8 +1858,6 @@ final class NetEaseMusicStore {
         }
         credentials = nil
         isAuthorized = false
-        items = []
-        itemsLoadPhase = .idle
         homeContent = MusicServiceHomeContent()
         homeLoadPhase = .idle
         libraryContent = MusicServiceLibraryContent()
@@ -1905,29 +1870,7 @@ final class NetEaseMusicStore {
         nonPlayableContainerIDs = []
         favoriteStateByTrackID = [:]
         likedSongsPlaylistID = nil
-        breadcrumbs = [MusicServiceBreadcrumb(id: "root", title: String(localized: "网易云音乐"))]
         errorMessage = nil
-    }
-
-    func openContainer(_ item: MusicServiceItem, using speaker: SonosSpeaker) async {
-        guard item.isBrowsable else { return }
-        breadcrumbs.append(MusicServiceBreadcrumb(id: item.id, title: item.title))
-        await loadFolder(id: item.id, using: speaker)
-    }
-
-    func navigateBack(using speaker: SonosSpeaker) async {
-        guard breadcrumbs.count > 1 else { return }
-        breadcrumbs.removeLast()
-        await loadFolder(id: currentFolderID, using: speaker)
-    }
-
-    func navigateToRoot(using speaker: SonosSpeaker) async {
-        breadcrumbs = [MusicServiceBreadcrumb(id: "root", title: String(localized: "网易云音乐"))]
-        await loadFolder(id: "root", using: speaker)
-    }
-
-    func refreshCurrentFolder(using speaker: SonosSpeaker) async {
-        await loadFolder(id: currentFolderID, using: speaker)
     }
 
     func playItem(
@@ -1950,7 +1893,7 @@ final class NetEaseMusicStore {
                     account: account,
                     on: speaker
                 )
-            } catch let containerError where targetItem.isContainer && !Self.isTimeoutError(containerError) {
+            } catch let containerError where targetItem.isContainer && !targetItem.isProgrammedRadio && !Self.isTimeoutError(containerError) {
                 let playableTracks = await resolvePlayableTracks(forContainer: targetItem, using: speaker)
                 guard !playableTracks.isEmpty else { throw containerError }
                 try await speakerController.playMusicServiceItems(
@@ -1998,8 +1941,12 @@ final class NetEaseMusicStore {
         _ item: MusicServiceItem,
         favorites: [SonosFavorite],
         asNext: Bool = false,
+        currentTrackNumber: Int = 0,
+        queueTotalCount: Int = 0,
+        isShuffleEnabled: Bool = false,
         on speaker: SonosSpeaker
     ) async -> Bool {
+        guard item.supportsQueueInsertion else { return false }
         errorMessage = nil
         do {
             let service = try await resolveServiceDescriptor(using: speaker)
@@ -2014,6 +1961,9 @@ final class NetEaseMusicStore {
                     service: service,
                     account: account,
                     asNext: asNext,
+                    fallbackTrackNumber: currentTrackNumber,
+                    fallbackQueueCount: queueTotalCount,
+                    fallbackIsShuffleEnabled: isShuffleEnabled,
                     on: speaker
                 )
             } catch let containerError where targetItem.isContainer && !asNext && !Self.isTimeoutError(containerError) {
@@ -2140,6 +2090,7 @@ final class NetEaseMusicStore {
                 authPollingTask?.cancel()
                 authPollingTask = nil
                 try keychainStore.saveCredentials(newCredentials)
+                await musicServiceClient.seedCredentials(newCredentials)
                 credentials = newCredentials
                 pendingAuthSession = nil
                 pendingAuthSpeaker = nil
@@ -2167,50 +2118,6 @@ final class NetEaseMusicStore {
             pendingAuthorizationURL = nil
             errorMessage = error.localizedDescription
             return true
-        }
-    }
-
-    private func loadFolder(id: String, using speaker: SonosSpeaker) async {
-        guard let currentCredentials = credentials else {
-            isAuthorized = false
-            return
-        }
-
-        let previousPhase = itemsLoadPhase
-        itemsLoadPhase = .loading
-        errorMessage = nil
-        defer {
-            if itemsLoadPhase == .loading {
-                itemsLoadPhase = previousPhase
-            }
-        }
-
-        do {
-            let service = try await resolveServiceDescriptor(using: speaker)
-            let result = try await musicServiceClient.browseMetadata(
-                service: service,
-                credentials: currentCredentials,
-                containerID: id
-            )
-            guard !Task.isCancelled else { return }
-            if let refreshed = result.refreshedCredentials {
-                try? keychainStore.saveCredentials(refreshed)
-                credentials = refreshed
-            }
-            recordContainerPlayability(for: id, children: result.items)
-            items = result.items.map(resolvedItem)
-            itemsLoadPhase = .loaded
-        } catch where error.isCancellation && Task.isCancelled {
-            return
-        } catch MusicServiceClientError.authenticationRequired {
-            disconnect()
-            let message = MusicServiceClientError.authenticationRequired.localizedDescription
-            errorMessage = message
-            itemsLoadPhase = .failed(message)
-        } catch {
-            guard !Task.isCancelled else { return }
-            errorMessage = error.localizedDescription
-            itemsLoadPhase = .failed(error.localizedDescription)
         }
     }
 
@@ -2364,50 +2271,99 @@ final class NetEaseMusicStore {
             || item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private func cacheFolderItems(_ items: [MusicServiceItem], forKey key: String) {
+        cachedFolderItemsByID[key] = items
+        if let existingIndex = cachedFolderAccessOrder.firstIndex(of: key) {
+            cachedFolderAccessOrder.remove(at: existingIndex)
+        }
+        cachedFolderAccessOrder.append(key)
+
+        let protectedID = resolvedLikedSongsPlaylistID
+        while cachedFolderItemsByID.count > maxCachedFolderEntries,
+              let evictIndex = cachedFolderAccessOrder.firstIndex(where: { $0 != protectedID }) {
+            let evictedKey = cachedFolderAccessOrder.remove(at: evictIndex)
+            cachedFolderItemsByID.removeValue(forKey: evictedKey)
+        }
+    }
+
     private func startEnrichingPersonalRecommendationSubtitles(
         service: MusicServiceDescriptor
     ) {
-        personalRecommendationEnrichTask?.cancel()
-        personalRecommendationEnrichTask = nil
-
-        let targetItems = displayPersonalRecommendations.filter { item in
-            Self.needsArtistSummarySubtitle(item) && !enrichedPersonalSubtitleIDs.contains(item.id)
+        let candidates = displayPersonalRecommendations.filter { item in
+            Self.needsArtistSummarySubtitle(item)
+                && !enrichedPersonalSubtitleIDs.contains(item.id)
+                && !inFlightSubtitleEnrichIDs.contains(item.id)
+                && !pendingSubtitleEnrichIDs.contains(item.id)
         }
-        guard !targetItems.isEmpty else { return }
+        for item in candidates {
+            pendingSubtitleEnrichIDs.append(item.id)
+        }
+        guard !pendingSubtitleEnrichIDs.isEmpty else { return }
+        // 若已有补全任务在运行，直接复用其消费循环，避免一次刷新内反复打断重启
+        guard personalRecommendationEnrichTask == nil else { return }
 
+        let maxConcurrentEnrichments = 3
         personalRecommendationEnrichTask = Task { [weak self] in
             guard let self else { return }
             defer {
+                self.inFlightSubtitleEnrichIDs = []
                 if !Task.isCancelled {
                     self.personalRecommendationEnrichTask = nil
                 }
             }
 
-            for item in targetItems {
-                guard !Task.isCancelled, let currentCredentials = self.credentials else { return }
-                if self.enrichedPersonalSubtitleIDs.contains(item.id) {
-                    continue
-                }
-                do {
-                    let result = try await self.musicServiceClient.browseMetadata(
-                        service: service,
-                        credentials: currentCredentials,
-                        containerID: item.id
-                    )
-                    guard !Task.isCancelled else { return }
-                    self.applyRefreshedCredentials(result.refreshedCredentials)
-                    self.recordContainerPlayability(for: item.id, children: result.items)
-                    let resolved = result.items.map(self.resolvedItem)
-                    self.cachedFolderItemsByID[item.id] = resolved
-                    self.enrichedPersonalSubtitleIDs.insert(item.id)
-
-                    if let summary = Self.recommendationArtistSummary(from: resolved) {
-                        self.updatePersonalRecommendationSubtitle(id: item.id, subtitle: summary)
+            while !Task.isCancelled {
+                guard let currentCredentials = self.credentials else { return }
+                var batchIDs: [String] = []
+                while batchIDs.count < maxConcurrentEnrichments, !self.pendingSubtitleEnrichIDs.isEmpty {
+                    let nextID = self.pendingSubtitleEnrichIDs.removeFirst()
+                    guard !self.enrichedPersonalSubtitleIDs.contains(nextID),
+                          !self.inFlightSubtitleEnrichIDs.contains(nextID) else {
+                        continue
                     }
-                } catch is CancellationError {
-                    return
-                } catch {
-                    continue
+                    self.inFlightSubtitleEnrichIDs.insert(nextID)
+                    batchIDs.append(nextID)
+                }
+                guard !batchIDs.isEmpty else { break }
+
+                let client = self.musicServiceClient
+                await withTaskGroup(of: (id: String, result: Result<MusicServiceBrowseResult, Error>).self) { group in
+                    for itemID in batchIDs {
+                        group.addTask {
+                            do {
+                                let result = try await client.browseMetadata(
+                                    service: service,
+                                    credentials: currentCredentials,
+                                    containerID: itemID
+                                )
+                                return (itemID, .success(result))
+                            } catch {
+                                return (itemID, .failure(error))
+                            }
+                        }
+                    }
+
+                    for await outcome in group {
+                        self.inFlightSubtitleEnrichIDs.remove(outcome.id)
+                        guard !Task.isCancelled else { continue }
+                        switch outcome.result {
+                        case .success(let result):
+                            self.applyRefreshedCredentials(result.refreshedCredentials)
+                            self.recordContainerPlayability(for: outcome.id, children: result.items)
+                            let resolved = result.items.map(self.resolvedItem)
+                            self.cacheFolderItems(resolved, forKey: outcome.id)
+                            self.enrichedPersonalSubtitleIDs.insert(outcome.id)
+                            if let summary = Self.recommendationArtistSummary(from: resolved) {
+                                self.updatePersonalRecommendationSubtitle(id: outcome.id, subtitle: summary)
+                            }
+                        case .failure(MusicServiceClientError.authenticationRequired):
+                            group.cancelAll()
+                            self.disconnect()
+                            return
+                        case .failure:
+                            continue
+                        }
+                    }
                 }
             }
         }
@@ -2470,8 +2426,9 @@ final class NetEaseMusicStore {
 
     private func applyRefreshedCredentials(_ refreshed: MusicServiceCredentials?) {
         guard let refreshed else { return }
-        try? keychainStore.saveCredentials(refreshed)
-        credentials = refreshed
+        if credentials != refreshed {
+            credentials = refreshed
+        }
     }
 
     private func loadSearchCategories(service: MusicServiceDescriptor) async {
@@ -2514,7 +2471,7 @@ final class NetEaseMusicStore {
         from rootItems: [MusicServiceItem],
         service: MusicServiceDescriptor,
         speaker: SonosSpeaker
-    ) async -> MusicServiceHomeContent {
+    ) async throws -> MusicServiceHomeContent {
         var personal: [MusicServiceItem] = []
         var featured: [MusicServiceItem] = []
         var expandableFeaturedContainers: [MusicServiceItem] = []
@@ -2533,13 +2490,21 @@ final class NetEaseMusicStore {
         // 如果根目录包含“推荐/精选推荐/发现”等分组目录，展开其子项以填充首页卡片
         if let currentCredentials = credentials, !expandableFeaturedContainers.isEmpty {
             for container in expandableFeaturedContainers {
-                guard let children = try? await musicServiceClient.browseMetadata(
-                    service: service,
-                    credentials: currentCredentials,
-                    containerID: container.id,
-                    index: 0,
-                    count: 50
-                ) else {
+                try Task.checkCancellation()
+                let children: MusicServiceBrowseResult
+                do {
+                    children = try await musicServiceClient.browseMetadata(
+                        service: service,
+                        credentials: credentials ?? currentCredentials,
+                        containerID: container.id,
+                        index: 0,
+                        count: 50
+                    )
+                } catch MusicServiceClientError.authenticationRequired {
+                    throw MusicServiceClientError.authenticationRequired
+                } catch where error.isCancellation {
+                    throw error
+                } catch {
                     appendUnique(container, to: &featured)
                     continue
                 }
@@ -2554,13 +2519,15 @@ final class NetEaseMusicStore {
                     if isPersonalRecommendation(child) {
                         appendUnique(child, to: &personal)
                     } else if isFeaturedRecommendationContainer(child), child.isBrowsable {
-                        if let nested = try? await musicServiceClient.browseMetadata(
-                            service: service,
-                            credentials: credentials ?? currentCredentials,
-                            containerID: child.id,
-                            index: 0,
-                            count: 50
-                        ) {
+                        try Task.checkCancellation()
+                        do {
+                            let nested = try await musicServiceClient.browseMetadata(
+                                service: service,
+                                credentials: credentials ?? currentCredentials,
+                                containerID: child.id,
+                                index: 0,
+                                count: 50
+                            )
                             applyRefreshedCredentials(nested.refreshedCredentials)
                             for nestedItem in nested.items {
                                 if isPersonalRecommendation(nestedItem) {
@@ -2569,6 +2536,12 @@ final class NetEaseMusicStore {
                                     appendUnique(nestedItem, to: &featured)
                                 }
                             }
+                        } catch MusicServiceClientError.authenticationRequired {
+                            throw MusicServiceClientError.authenticationRequired
+                        } catch where error.isCancellation {
+                            throw error
+                        } catch {
+                            appendUnique(child, to: &featured)
                         }
                     } else {
                         appendUnique(child, to: &featured)
@@ -2681,7 +2654,7 @@ final class NetEaseMusicStore {
                 }
             } catch MusicServiceClientError.authenticationRequired {
                 throw MusicServiceClientError.authenticationRequired
-            } catch where isCancellationError(error) {
+            } catch where error.isCancellation {
                 throw error
             } catch {
                 if parentFetchError == nil {
@@ -2706,144 +2679,91 @@ final class NetEaseMusicStore {
 
         // 并行加载各个分组下的子项
         let activeCredentials = credentials ?? currentCredentials
+        let browsedContainers = try await browseContainersConcurrently(
+            candidateContainers,
+            service: service,
+            credentials: activeCredentials
+        )
+
         var fetchedSections: [(index: Int, section: MusicServiceLibrarySection)] = []
         var fallbackPlayableCards: [MusicServiceItem] = directPlayableItems
-        var succeededContainerCount = 0
-        var failedContainerCount = 0
-        var firstContainerError: Error?
-        var encounteredAuthError = false
-        var encounteredCancellation = false
 
-        await withTaskGroup(
-            of: (index: Int, container: MusicServiceItem, result: Result<MusicServiceBrowseResult, Error>).self
-        ) { group in
-            for (index, container) in candidateContainers.enumerated() {
-                group.addTask { [musicServiceClient] in
-                    do {
-                        let result = try await musicServiceClient.browseMetadata(
-                            service: service,
-                            credentials: activeCredentials,
-                            containerID: container.id,
-                            index: 0,
-                            count: 100
-                        )
-                        return (index, container, .success(result))
-                    } catch {
-                        return (index, container, .failure(error))
+        for outcome in browsedContainers {
+            var children = outcome.items
+            guard !children.isEmpty else { continue }
+
+            // 如果子项都是单曲而非子容器，说明该目录本身是一个可直接展示的歌单卡片（如「我喜欢的音乐」）
+            let containsSubContainers = children.contains { $0.isContainer }
+            if !containsSubContainers && outcome.container.canPlay {
+                appendUnique(outcome.container, to: &fallbackPlayableCards)
+                continue
+            }
+
+            let kind = classifyLibrarySectionKind(outcome.container, insideLibraryRoot: hasLibraryRoot)
+
+            // 仅当容器本身不是个人收藏目录（例如通用「播客 / 电台」分组）且其子项中存在无封面的个人收藏子目录时才下钻一层，
+            // 且只有下钻后的内容仍为播客频道容器（而非单期节目单曲）时才采用，避免误钻进某个播客频道内部。
+            if kind == .collectedPodcasts,
+               !hasPersonalOwnershipKeyword(outcome.container),
+               let personalPodcastFolder = children.first(where: { isPersonalPodcastSubcontainer($0) }) {
+                if let nested = try? await musicServiceClient.browseMetadata(
+                    service: service,
+                    credentials: credentials ?? activeCredentials,
+                    containerID: personalPodcastFolder.id,
+                    index: 0,
+                    count: 100
+                ) {
+                    applyRefreshedCredentials(nested.refreshedCredentials)
+                    if nested.items.contains(where: \.isContainer) {
+                        children = nested.items
                     }
                 }
             }
 
-            for await outcome in group {
-                let browseResult: MusicServiceBrowseResult
-                switch outcome.result {
-                case .success(let response):
-                    succeededContainerCount += 1
-                    browseResult = response
-                case .failure(let error):
-                    if case MusicServiceClientError.authenticationRequired = error {
-                        encounteredAuthError = true
-                    } else if isCancellationError(error) {
-                        encounteredCancellation = true
-                    } else {
-                        failedContainerCount += 1
-                        if firstContainerError == nil {
-                            firstContainerError = error
-                        }
-                    }
-                    continue
-                }
-
-                if let refreshed = browseResult.refreshedCredentials {
-                    applyRefreshedCredentials(refreshed)
-                }
-
-                var children = browseResult.items
-                guard !children.isEmpty else { continue }
-
-                // 如果子项都是单曲而非子容器，说明该目录本身是一个可直接展示的歌单卡片（如「我喜欢的音乐」）
-                let containsSubContainers = children.contains { $0.isContainer }
-                if !containsSubContainers && outcome.container.canPlay {
-                    appendUnique(outcome.container, to: &fallbackPlayableCards)
-                    continue
-                }
-
-                let kind = classifyLibrarySectionKind(outcome.container, insideLibraryRoot: hasLibraryRoot)
-
-                // 仅当容器本身不是个人收藏目录（例如通用「播客 / 电台」分组）且其子项中存在无封面的个人收藏子目录时才下钻一层，
-                // 且只有下钻后的内容仍为播客频道容器（而非单期节目单曲）时才采用，避免误钻进某个播客频道内部。
-                if kind == .collectedPodcasts,
-                   !hasPersonalOwnershipKeyword(outcome.container),
-                   let personalPodcastFolder = children.first(where: { isPersonalPodcastSubcontainer($0) }) {
-                    if let nested = try? await musicServiceClient.browseMetadata(
-                        service: service,
-                        credentials: credentials ?? activeCredentials,
-                        containerID: personalPodcastFolder.id,
-                        index: 0,
-                        count: 100
-                    ) {
-                        applyRefreshedCredentials(nested.refreshedCredentials)
-                        if nested.items.contains(where: \.isContainer) {
-                            children = nested.items
-                        }
-                    }
-                }
-
-                // 「我收藏的播客」只展示播客频道（容器），不展示单期节目（音频条目）
-                if kind == .collectedPodcasts {
-                    let channels = children.filter(\.isContainer)
-                    guard !channels.isEmpty else { continue }
-                    children = channels
-                }
-
-                guard !children.isEmpty else { continue }
-
-                let normalizedChildren: [MusicServiceItem]
-                if kind == .collectedArtists {
-                    normalizedChildren = children.map { child in
-                        if child.isArtist {
-                            return child
-                        }
-                        return MusicServiceItem(
-                            id: child.id,
-                            title: child.title,
-                            subtitle: child.subtitle,
-                            artist: child.artist,
-                            album: child.album,
-                            artworkURL: child.artworkURL,
-                            itemType: "artist",
-                            isContainer: child.isContainer,
-                            canPlay: child.canPlay,
-                            canEnumerate: child.canEnumerate,
-                            durationSeconds: child.durationSeconds,
-                            mimeType: child.mimeType
-                        )
-                    }
-                } else {
-                    normalizedChildren = children
-                }
-
-                let section = MusicServiceLibrarySection(
-                    id: outcome.container.id,
-                    title: kind.displayTitle ?? outcome.container.title,
-                    kind: kind,
-                    items: normalizedChildren
-                )
-                fetchedSections.append((outcome.index, section))
+            // 「我收藏的播客」只展示播客频道（容器），不展示单期节目（音频条目）
+            if kind == .collectedPodcasts {
+                let channels = children.filter(\.isContainer)
+                guard !channels.isEmpty else { continue }
+                children = channels
             }
-        }
 
-        if encounteredAuthError {
-            throw MusicServiceClientError.authenticationRequired
-        }
-        if encounteredCancellation || Task.isCancelled {
-            throw CancellationError()
-        }
-        if !candidateContainers.isEmpty,
-           succeededContainerCount == 0,
-           failedContainerCount > 0,
-           let firstContainerError {
-            throw firstContainerError
+            guard !children.isEmpty else { continue }
+
+            let normalizedChildren: [MusicServiceItem]
+            if kind == .collectedArtists {
+                normalizedChildren = children.map { child in
+                    if child.isArtist {
+                        return child
+                    }
+                    return MusicServiceItem(
+                        id: child.id,
+                        title: child.title,
+                        subtitle: child.subtitle,
+                        artist: child.artist,
+                        album: child.album,
+                        artistID: child.artistID,
+                        albumID: child.albumID,
+                        artworkURL: child.artworkURL,
+                        itemType: "artist",
+                        isContainer: child.isContainer,
+                        canPlay: child.canPlay,
+                        canEnumerate: child.canEnumerate,
+                        durationSeconds: child.durationSeconds,
+                        mimeType: child.mimeType,
+                        isFavorite: child.isFavorite
+                    )
+                }
+            } else {
+                normalizedChildren = children
+            }
+
+            let section = MusicServiceLibrarySection(
+                id: outcome.container.id,
+                title: kind.displayTitle ?? outcome.container.title,
+                kind: kind,
+                items: normalizedChildren
+            )
+            fetchedSections.append((outcome.index, section))
         }
 
         // 按设计稿顺序排序，并合并同一标准分组类型（避免重复 section）
@@ -3074,7 +2994,7 @@ final class NetEaseMusicStore {
                 }
             } catch MusicServiceClientError.authenticationRequired {
                 throw MusicServiceClientError.authenticationRequired
-            } catch where isCancellationError(error) {
+            } catch where error.isCancellation {
                 throw error
             } catch {
                 if parentFetchError == nil {
@@ -3091,86 +3011,28 @@ final class NetEaseMusicStore {
         }
 
         let activeCredentials = credentials ?? currentCredentials
+        let browsedContainers = try await browseContainersConcurrently(
+            candidateContainers,
+            service: service,
+            credentials: activeCredentials
+        )
+
         var fetchedSections: [(index: Int, section: MusicServiceExploreSection)] = []
-        var succeededContainerCount = 0
-        var failedContainerCount = 0
-        var firstContainerError: Error?
-        var encounteredAuthError = false
-        var encounteredCancellation = false
-
-        await withTaskGroup(
-            of: (index: Int, container: MusicServiceItem, result: Result<MusicServiceBrowseResult, Error>).self
-        ) { group in
-            for (index, container) in candidateContainers.enumerated() {
-                group.addTask { [musicServiceClient] in
-                    do {
-                        let result = try await musicServiceClient.browseMetadata(
-                            service: service,
-                            credentials: activeCredentials,
-                            containerID: container.id,
-                            index: 0,
-                            count: 100
-                        )
-                        return (index, container, .success(result))
-                    } catch {
-                        return (index, container, .failure(error))
-                    }
-                }
+        for outcome in browsedContainers {
+            let children = outcome.items.filter { child in
+                !isPersonalPodcastSubcontainer(child)
+                    && !isPersonalRootLibrarySectionContainer(child)
             }
+            guard !children.isEmpty else { continue }
 
-            for await outcome in group {
-                let browseResult: MusicServiceBrowseResult
-                switch outcome.result {
-                case .success(let response):
-                    succeededContainerCount += 1
-                    browseResult = response
-                case .failure(let error):
-                    if case MusicServiceClientError.authenticationRequired = error {
-                        encounteredAuthError = true
-                    } else if isCancellationError(error) {
-                        encounteredCancellation = true
-                    } else {
-                        failedContainerCount += 1
-                        if firstContainerError == nil {
-                            firstContainerError = error
-                        }
-                    }
-                    continue
-                }
-
-                if let refreshed = browseResult.refreshedCredentials {
-                    applyRefreshedCredentials(refreshed)
-                }
-
-                let rawChildren = browseResult.items
-                let children = rawChildren.filter { child in
-                    !isPersonalPodcastSubcontainer(child)
-                        && !isPersonalRootLibrarySectionContainer(child)
-                }
-                guard !children.isEmpty else { continue }
-
-                let kind = classifyExploreSectionKind(outcome.container)
-                let section = MusicServiceExploreSection(
-                    id: outcome.container.id,
-                    title: kind.displayTitle ?? outcome.container.title,
-                    kind: kind,
-                    items: children
-                )
-                fetchedSections.append((outcome.index, section))
-            }
-        }
-
-        if encounteredAuthError {
-            throw MusicServiceClientError.authenticationRequired
-        }
-        if encounteredCancellation || Task.isCancelled {
-            throw CancellationError()
-        }
-        if !candidateContainers.isEmpty,
-           succeededContainerCount == 0,
-           failedContainerCount > 0,
-           let firstContainerError {
-            throw firstContainerError
+            let kind = classifyExploreSectionKind(outcome.container)
+            let section = MusicServiceExploreSection(
+                id: outcome.container.id,
+                title: kind.displayTitle ?? outcome.container.title,
+                kind: kind,
+                items: children
+            )
+            fetchedSections.append((outcome.index, section))
         }
 
         let sortedRaw = fetchedSections.sorted { lhs, rhs in
@@ -3222,8 +3084,74 @@ final class NetEaseMusicStore {
         return .other
     }
 
-    private func isCancellationError(_ error: Error) -> Bool {
-        error.isCancellation
+    /// 资料库与发现页共享的并发容器浏览助手，统一处理令牌刷新、认证过期与取消异常。
+    private func browseContainersConcurrently(
+        _ containers: [MusicServiceItem],
+        service: MusicServiceDescriptor,
+        credentials activeCredentials: MusicServiceCredentials
+    ) async throws -> [(index: Int, container: MusicServiceItem, items: [MusicServiceItem])] {
+        var results: [(index: Int, container: MusicServiceItem, items: [MusicServiceItem])] = []
+        var succeededCount = 0
+        var failedCount = 0
+        var firstError: Error?
+        var encounteredAuthError = false
+        var encounteredCancellation = false
+
+        await withTaskGroup(
+            of: (index: Int, container: MusicServiceItem, result: Result<MusicServiceBrowseResult, Error>).self
+        ) { group in
+            for (index, container) in containers.enumerated() {
+                group.addTask { [musicServiceClient] in
+                    do {
+                        let result = try await musicServiceClient.browseMetadata(
+                            service: service,
+                            credentials: activeCredentials,
+                            containerID: container.id,
+                            index: 0,
+                            count: 100
+                        )
+                        return (index, container, .success(result))
+                    } catch {
+                        return (index, container, .failure(error))
+                    }
+                }
+            }
+
+            for await outcome in group {
+                switch outcome.result {
+                case .success(let response):
+                    succeededCount += 1
+                    applyRefreshedCredentials(response.refreshedCredentials)
+                    results.append((outcome.index, outcome.container, response.items))
+                case .failure(let error):
+                    if case MusicServiceClientError.authenticationRequired = error {
+                        encounteredAuthError = true
+                    } else if error.isCancellation {
+                        encounteredCancellation = true
+                    } else {
+                        failedCount += 1
+                        if firstError == nil {
+                            firstError = error
+                        }
+                    }
+                }
+            }
+        }
+
+        if encounteredAuthError {
+            throw MusicServiceClientError.authenticationRequired
+        }
+        if encounteredCancellation || Task.isCancelled {
+            throw CancellationError()
+        }
+        if !containers.isEmpty,
+           succeededCount == 0,
+           failedCount > 0,
+           let firstError {
+            throw firstError
+        }
+
+        return results
     }
 
     private func appendUnique(_ item: MusicServiceItem, to array: inout [MusicServiceItem]) {

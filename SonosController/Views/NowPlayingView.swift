@@ -177,7 +177,6 @@ struct NowPlayingView: View {
             tracks: store.queue,
             totalTrackCount: store.queueTotalCount,
             currentTrackNumber: store.nowPlaying.trackNumber,
-            style: .immersive,
             immersiveHorizontalInset: horizontalInset,
             fallbackArtworkURL: { track in
                 store.fallbackArtworkURL(for: track)
@@ -397,7 +396,9 @@ struct NowPlayingView: View {
                 )
             )
             .disabled(store.selectedSpeaker == nil)
+            #if os(macOS)
             .help(shuffleHelpText)
+            #endif
 
             Spacer()
 
@@ -414,7 +415,9 @@ struct NowPlayingView: View {
                     )
                 )
                 .disabled(!store.canSkipToPreviousTrack)
+                #if os(macOS)
                 .help(String(localized: "上一首（⌘←）"))
+                #endif
 
                 let playPauseTitle = store.playbackState.isPlaying ? String(localized: "暂停") : String(localized: "播放")
                 Button(
@@ -434,7 +437,9 @@ struct NowPlayingView: View {
                     )
                 )
                 .disabled(!store.canTogglePlayPause)
+                #if os(macOS)
                 .help(store.playbackState.isPlaying ? String(localized: "暂停（空格）") : String(localized: "播放（空格）"))
+                #endif
 
                 Button("下一首", systemImage: "forward.fill") {
                     store.nextTrack()
@@ -448,7 +453,9 @@ struct NowPlayingView: View {
                     )
                 )
                 .disabled(!store.canSkipToNextTrack)
+                #if os(macOS)
                 .help(String(localized: "下一首（⌘→）"))
+                #endif
             }
 
             Spacer()
@@ -468,7 +475,9 @@ struct NowPlayingView: View {
                 )
             )
             .disabled(store.selectedSpeaker == nil)
+            #if os(macOS)
             .help(repeatHelpText)
+            #endif
         }
     }
 
@@ -888,7 +897,6 @@ private func makePreviewPlayerStore() -> PlayerStore {
         artist: "苏晚晴",
         album: "霓虹信件",
         artworkURL: previewArtworkURL,
-        elapsedSeconds: 86,
         durationSeconds: 228,
         resourceURI: ""
     )

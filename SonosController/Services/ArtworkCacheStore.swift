@@ -386,20 +386,11 @@ final class ArtworkCacheStore: Sendable {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary)
     }
 
-    /// 对封面底部 25% 区域进行平均采样，并限制过高亮度以保证白色标题清晰可读。
+    /// 对整张封面进行平均采样，并限制过高亮度以保证白色标题清晰可读。
     private static func extractBottomFeatureColor(from image: CGImage) -> ArtworkFeatureColor? {
         let width = image.width
         let height = image.height
         guard width > 0, height > 0 else { return nil }
-
-		let stripHeight = max(1, Int(Double(height) * 1))
-        let cropRect = CGRect(
-            x: 0,
-            y: height - stripHeight,
-            width: width,
-            height: stripHeight
-        )
-        let targetImage = image.cropping(to: cropRect) ?? image
 
         var pixel: [UInt8] = [0, 0, 0, 0]
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
@@ -416,7 +407,7 @@ final class ArtworkCacheStore: Sendable {
         }
 
         context.interpolationQuality = .medium
-        context.draw(targetImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
 
         let alpha = Double(pixel[3]) / 255.0
         guard alpha > 0 else { return nil }

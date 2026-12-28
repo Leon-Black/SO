@@ -106,9 +106,13 @@ struct SparkleFeedRouter: Sendable {
 }
 
 #if canImport(Sparkle)
+private let sparkleUpdatesLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "com.leon.sonoscontroller",
+    category: "Updates"
+)
+
 @MainActor
 private final class SOStandardUserDriver: SPUStandardUserDriver {
-    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.leon.sonoscontroller", category: "Updates")
     var onStartManualInstall: (() -> Void)?
     var shouldSuppressErrorAndRetry: ((any Error) -> Bool)?
     var onBeforeModalAlert: (() -> Void)?
@@ -169,7 +173,7 @@ private final class SOStandardUserDriver: SPUStandardUserDriver {
 
     override func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         let nsError = error as NSError
-        Self.logger.error("Sparkle update error: domain=\(nsError.domain, privacy: .public) code=\(nsError.code) description=\(nsError.localizedDescription, privacy: .public)")
+        sparkleUpdatesLogger.error("Sparkle update error: domain=\(nsError.domain, privacy: .public) code=\(nsError.code) description=\(nsError.localizedDescription, privacy: .public)")
         if shouldSuppressErrorAndRetry?(error) == true {
             acknowledgement()
             return
@@ -204,7 +208,6 @@ private final class SOStandardUserDriver: SPUStandardUserDriver {
 @MainActor
 @Observable
 final class SparkleUpdateController: NSObject, SPUUpdaterDelegate, @MainActor SPUStandardUserDriverDelegate {
-    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.leon.sonoscontroller", category: "Updates")
     private static let fallbackReleasesURL = URL(string: "https://github.com/Leon-Black/SO/releases")!
 
     @ObservationIgnored private let onBeforePresentation: @MainActor () -> Void
@@ -257,7 +260,17 @@ final class SparkleUpdateController: NSObject, SPUUpdaterDelegate, @MainActor SP
         } catch {
             isStarted = false
             canCheckForUpdates = true
-            Self.logger.error("Sparkle failed to start: \(error.localizedDescription, privacy: .public)")
+            sparkleUpdatesLogger.error("Sparkle failed to start: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    func applyPermissionDecision(_ decision: UpdatePermissionDecision) {
+        if let automaticChecks = decision.automaticChecksPreference {
+            updater.automaticallyChecksForUpdates = automaticChecks
+            updater.automaticallyDownloadsUpdates = false
+        }
+        if decision.suppressesFuturePrompts {
+            promptPolicy.markPrompted()
         }
     }
 
@@ -291,7 +304,10 @@ final class SparkleUpdateController: NSObject, SPUUpdaterDelegate, @MainActor SP
             _ = router.fallbackOnNetworkError(error)
         }
         guard updateCheck == .updates,
-              promptPolicy.shouldPrompt(userInitiated: true),
+              promptPolicy.shouldPrompt(
+                  userInitiated: true,
+                  alreadyEnabled: updater.automaticallyChecksForUpdates
+              ),
               let nsError = error as NSError?,
               nsError.domain == SUSparkleErrorDomain,
               nsError.code == Int(SUError.noUpdateError.rawValue) else {
@@ -316,14 +332,12 @@ final class SparkleUpdateController: NSObject, SPUUpdaterDelegate, @MainActor SP
     }
 
     private func presentPermissionPrompt() {
-        promptPolicy.markPrompted()
         onBeforePresentation()
         permissionWindowController?.close()
         let controller = UpdatePermissionWindowController { [weak self] decision in
             guard let self else { return }
             self.permissionWindowController = nil
-            self.updater.automaticallyChecksForUpdates = decision.enablesAutomaticChecks
-            self.updater.automaticallyDownloadsUpdates = decision.enablesAutomaticDownloads
+            self.applyPermissionDecision(decision)
         }
         permissionWindowController = controller
         controller.present()

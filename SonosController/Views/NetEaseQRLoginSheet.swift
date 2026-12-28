@@ -28,26 +28,31 @@ struct NetEaseQRLoginSheet: View {
         Group {
             if usesPopoverLayout {
                 accountContent
-                    .padding(20)
-                    .frame(width: 320)
+                    .padding(shouldShowQRFlow ? 20 : 16)
+                    .frame(width: shouldShowQRFlow ? 240 : 280)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 NavigationStack {
                     accountContent
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(24)
-                        .navigationTitle("网易云账号")
+                        .contentMargins(.horizontal, 24, for: .scrollContent)
+                        .contentMargins(.vertical, 16, for: .scrollContent)
+                        .navigationTitle("账号")
                         #if os(iOS)
                         .navigationBarTitleDisplayMode(.inline)
                         #endif
                         .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("完成") {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(role: .close) {
                                     dismiss()
                                 }
                             }
                         }
                 }
+                #if os(iOS)
+                .presentationDetents(shouldShowQRFlow ? [.large] : [.medium])
+//                .presentationDragIndicator(.invisible)
+                #endif
             }
         }
         .onAppear {
@@ -117,7 +122,7 @@ struct NetEaseQRLoginSheet: View {
 
             #if os(iOS)
             Text("若仅使用当前手机，可先截屏保存二维码，在网易云音乐扫码确认后切回本应用。")
-                .font(.footnote)
+				.font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8)
@@ -173,7 +178,7 @@ struct NetEaseQRLoginSheet: View {
                     .foregroundStyle(.secondary)
             } else {
                 ProgressView()
-                    .controlSize(.large)
+					.controlSize(.large)
             }
 
             if case .expired = webAccountStore.qrStatus {
@@ -234,7 +239,7 @@ struct NetEaseQRLoginSheet: View {
     private var qrStatusSection: some View {
         switch webAccountStore.qrStatus {
         case .idle, .loading:
-            Label("正在生成二维码…", systemImage: "ellipsis.circle")
+            Text("正在生成二维码…")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -295,99 +300,83 @@ struct NetEaseQRLoginSheet: View {
 
     // MARK: - 已登录账号视图
 
+    @ViewBuilder
     private func signedInContent(account: NetEaseWebCredentials) -> some View {
-        VStack(spacing: 20) {
-            VStack(spacing: 12) {
+        if usesPopoverLayout {
+            signedInStack(account: account)
+        } else {
+            ScrollView(.vertical) {
+                signedInStack(account: account)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private func signedInStack(account: NetEaseWebCredentials) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            HStack(spacing: 4) {
+                Image(.logoNeteaseCloudMusic)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 16, height: 16)
+                    .accessibilityHidden(true)
+
+                Text("网易云音乐")
+                    .font(.callout)
+                    .fontWeight(.semibold)
+            }
+            .foregroundStyle(.secondary)
+
+            HStack(spacing: 12) {
                 ArtworkView(
                     url: account.avatarURL,
-                    cornerRadius: 40,
+                    cornerRadius: 32,
                     maxPixelSize: 200,
                     isCircular: true,
                     placeholderSymbol: "person.fill"
                 )
-                .frame(width: 80, height: 80)
+                .frame(width: 64, height: 64)
 
-                VStack(spacing: 4) {
-                    Text(account.nickname)
-                        .font(.title3.weight(.semibold))
-                    Text("用户编号：\(account.userID)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                sessionValidityBadge
+                Text(account.nickname)
+                    .font(.headline)
+                    .fontWeight(.bold)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.top, 8)
 
             Text("该账号用于直连网易云音乐服务，与 Sonos 播放授权相互独立，退出不会影响当前音箱播放。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 8)
+                .font(.body)
+				.foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
 
-            if !usesPopoverLayout {
-                Spacer(minLength: 0)
-            }
-
-            VStack(spacing: 10) {
-                Button {
-                    webAccountStore.validateSession()
-                } label: {
-                    Label("检查登录状态", systemImage: "checkmark.shield")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(webAccountStore.sessionValidity == .checking)
-
+            VStack(spacing: 12) {
                 Button {
                     isSwitchingAccount = true
                     webAccountStore.startQRLogin()
                 } label: {
-                    Label("重新扫码切换账号", systemImage: "qrcode")
+                    Label("切换账号", systemImage: "arrow.2.squarepath")
+                        .foregroundStyle(Color.primary)
+                        .fontWeight(.medium)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
 
-                Button(role: .destructive) {
+                Button {
                     webAccountStore.signOut()
                     webAccountStore.startQRLogin()
                 } label: {
                     Label("退出当前账号", systemImage: "rectangle.portrait.and.arrow.right")
+                        .foregroundStyle(Color.primary)
+						.fontWeight(.medium)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
             }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.extraLarge)
         }
-    }
-
-    @ViewBuilder
-    private var sessionValidityBadge: some View {
-        switch webAccountStore.sessionValidity {
-        case .unknown:
-            Label("已保存在系统钥匙串", systemImage: "key.fill")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-
-        case .checking:
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.small)
-                Text("正在检查登录状态…")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-        case .valid:
-            Label("登录状态有效", systemImage: "checkmark.circle.fill")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.green)
-
-        case .invalid(let message):
-            Label(message, systemImage: "exclamationmark.circle.fill")
-                .font(.footnote)
-                .foregroundStyle(.orange)
-                .multilineTextAlignment(.center)
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -405,8 +394,72 @@ private enum QRCodeImageRenderer {
     }
 }
 
+extension View {
+    /// 统一处理歌单详情与搜索结果页的网易云操作报错弹窗（会话过期时引导重新扫码登录）。
+    func netEaseActionErrorAlert(
+        isPresented: Binding<Bool>,
+        message: String,
+        needsWebLogin: Binding<Bool>,
+        webAccountStore: NetEaseWebAccountStore
+    ) -> some View {
+        alert("操作失败", isPresented: isPresented) {
+            if needsWebLogin.wrappedValue {
+                Button("重新扫码登录") {
+                    needsWebLogin.wrappedValue = false
+                    webAccountStore.isShowingLoginSheet = true
+                }
+            }
+            Button("确定", role: .cancel) {
+                needsWebLogin.wrappedValue = false
+            }
+        } message: {
+            Text(message)
+        }
+    }
+}
+
 #if DEBUG
+#Preview("已授权账号") {
+    let mockAccount = NetEaseWebCredentials(
+        userID: "preview-user-001",
+        nickname: "林屿",
+        avatarURL: Bundle.main.url(forResource: "PreviewArtwork", withExtension: "jpg"),
+        cookie: "preview-cookie",
+        musicU: "preview-music-u",
+        updatedAt: Date()
+    )
+    #if os(iOS)
+    Color.clear
+        .sheet(isPresented: .constant(true)) {
+            NetEaseQRLoginSheet(
+                webAccountStore: .preview(account: mockAccount)
+            )
+        }
+    #else
+    NetEaseQRLoginSheet(
+        webAccountStore: .preview(account: mockAccount)
+    )
+    #endif
+}
+
 #Preview("扫码登录") {
-    NetEaseQRLoginSheet(webAccountStore: NetEaseWebAccountStore())
+    #if os(iOS)
+    Color.clear
+        .sheet(isPresented: .constant(true)) {
+            NetEaseQRLoginSheet(
+                webAccountStore: .preview(
+                    qrURL: URL(string: "https://music.163.com/login?codekey=preview-mock-key"),
+                    qrStatus: .waiting
+                )
+            )
+        }
+    #else
+    NetEaseQRLoginSheet(
+        webAccountStore: .preview(
+            qrURL: URL(string: "https://music.163.com/login?codekey=preview-mock-key"),
+            qrStatus: .waiting
+        )
+    )
+    #endif
 }
 #endif

@@ -14,7 +14,7 @@ struct LyricsView: View, Equatable {
     @State private var isUserScrolling = false
     @State private var hoveredLineID: Int?
     @State private var resumeAutoFollowTask: Task<Void, Never>?
-    @State private var scrollPosition: ScrollPosition
+    @State private var scrollPosition = ScrollPosition()
 
     init(
         state: LyricsLoadState,
@@ -32,13 +32,6 @@ struct LyricsView: View, Equatable {
         self.style = style
         self.onSeek = onSeek
         self.onRetry = onRetry
-
-        if case .loaded(let document) = state,
-           let initialID = Self.activeLineIndex(in: document, currentTime: currentTime).map({ document.lines[$0].id }) ?? document.lines.first?.id {
-            _scrollPosition = State(initialValue: ScrollPosition(id: initialID, anchor: .center))
-        } else {
-            _scrollPosition = State(initialValue: ScrollPosition())
-        }
     }
 
     var body: some View {

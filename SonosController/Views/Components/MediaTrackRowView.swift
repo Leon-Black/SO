@@ -103,7 +103,7 @@ struct TrackListRowView: View {
 
     #if os(iOS)
     private var iOSAccessibilityLabel: String {
-        subtitle.isEmpty ? title : "\(title)，\(subtitle)"
+        subtitle.isEmpty ? title : String(localized: "\(title)，\(subtitle)")
     }
     #endif
 

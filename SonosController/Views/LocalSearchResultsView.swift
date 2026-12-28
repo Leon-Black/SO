@@ -1,7 +1,12 @@
 import SwiftUI
 
 struct LocalSearchResultsView: View {
-    let scope: GlobalSearchScope
+    enum Scope: String, Hashable {
+        case currentPlaylist
+        case library
+    }
+
+    let scope: Scope
     let query: String
     let activeFolder: MusicServiceBreadcrumb?
     @Bindable var netEaseStore: NetEaseMusicStore
@@ -107,8 +112,6 @@ struct LocalSearchResultsView: View {
                 currentPlaylistContent
             case .library:
                 libraryContent
-            case .cloud:
-                EmptyView()
             }
         }
         .task(id: "\(scope.rawValue)-\(speaker?.id ?? "")") {
@@ -118,19 +121,12 @@ struct LocalSearchResultsView: View {
             }
             _ = await webPlaylistsLoad
         }
-        .alert("操作失败", isPresented: $isShowingActionError) {
-            if actionErrorNeedsWebLogin {
-                Button("重新扫码登录") {
-                    actionErrorNeedsWebLogin = false
-                    netEaseStore.webAccountStore.isShowingLoginSheet = true
-                }
-            }
-            Button("确定", role: .cancel) {
-                actionErrorNeedsWebLogin = false
-            }
-        } message: {
-            Text(actionErrorMessage)
-        }
+        .netEaseActionErrorAlert(
+            isPresented: $isShowingActionError,
+            message: actionErrorMessage,
+            needsWebLogin: $actionErrorNeedsWebLogin,
+            webAccountStore: netEaseStore.webAccountStore
+        )
         .onDisappear {
             resolvingLinkTask?.cancel()
             resolvingLinkTask = nil

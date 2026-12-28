@@ -3,6 +3,22 @@
     <channel>
         <title>SO!</title>
         <item>
+            <title>1.5.2</title>
+            <pubDate>Mon, 28 Dec 2026 15:30:00 +0800</pubDate>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>1.5.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>1.5.2（2026-12-28）</h3>
+<ul>
+<li>优化：长歌单播放改为首曲优先入队并立即开播、其余曲目后台平滑追加，大幅缩短起播等待时间。</li>
+<li>优化：为歌词服务新增内存缓存与磁盘缓存自动清理，合并正在播放查询请求以减少局域网冗余开销。</li>
+<li>修复：串行协调并发请求的音乐服务令牌刷新并第一时间持久化到钥匙串，避免并发覆盖或网络抖动导致登录态丢失。</li>
+<li>修复：完善「下一首播放」插队插入位置边界判断，并优化网易云扫码登录页、自动更新弹窗体验及中英双语本地化文案。</li>
+<li>清理：移除多处已废弃的旧版视图与模型代码，收敛资料库与发现页并发浏览逻辑。</li>
+</ul>]]></description>
+            <enclosure url="https://github.com/Leon-Black/SO/releases/download/v1.5.2/SO-v1.5.2.zip" length="5244519" type="application/octet-stream" sparkle:edSignature="2m4/jMeVLedhXouVBENJGUH9uQgbn08kCFohp3EOFXtnZ/v/tXncdwTd4NyaMzXeE4qqQMvtdwMyr9BWoHZRAg=="/>
+        </item>
+        <item>
             <title>1.5.1</title>
             <pubDate>Sat, 26 Dec 2026 03:07:00 +0800</pubDate>
             <sparkle:version>3</sparkle:version>

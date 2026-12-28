@@ -7,7 +7,13 @@ actor LyricsService {
     private let session: URLSession
     private let parser = LyricsParser()
     private let cacheDirectory: URL?
+    private let maxMemoryCacheEntries = 100
+    private let maxDiskCacheFiles = 400
+    private let maxDiskCacheAge: TimeInterval = 30 * 24 * 3600
     private var memoryCache: [String: LyricsDocument] = [:]
+    private var memoryCacheOrder: [String] = []
+    private var inFlightTasks: [String: Task<LyricsDocument?, Error>] = [:]
+    private var diskWritesSincePrune = 0
 
     init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -31,14 +37,32 @@ actor LyricsService {
         }
 
         let cacheKey = makeCacheKey(for: track)
-        if let cached = memoryCache[cacheKey] {
+        if let cached = memoryCachedDocument(forKey: cacheKey) {
             return cached
         }
         if let diskCached = loadFromDisk(key: cacheKey) {
-            memoryCache[cacheKey] = diskCached
+            storeInMemory(diskCached, forKey: cacheKey)
             return diskCached
         }
 
+        if let existingTask = inFlightTasks[cacheKey] {
+            return try await existingTask.value
+        }
+
+        let task = Task<LyricsDocument?, Error> {
+            try await self.performRemoteLyricsFetch(for: track, cacheKey: cacheKey)
+        }
+        inFlightTasks[cacheKey] = task
+        defer {
+            inFlightTasks.removeValue(forKey: cacheKey)
+        }
+        return try await task.value
+    }
+
+    private func performRemoteLyricsFetch(
+        for track: NowPlayingTrack,
+        cacheKey: String
+    ) async throws -> LyricsDocument? {
         var lastError: Error?
 
         // 1. 优先尝试网易云音乐（支持原文 + 中文翻译）
@@ -395,13 +419,76 @@ actor LyricsService {
         return try? JSONDecoder().decode(LyricsDocument.self, from: data)
     }
 
-    private func saveToCache(_ document: LyricsDocument, key: String) {
+    private func memoryCachedDocument(forKey key: String) -> LyricsDocument? {
+        guard let doc = memoryCache[key] else { return nil }
+        touchMemoryKey(key)
+        return doc
+    }
+
+    private func storeInMemory(_ document: LyricsDocument, forKey key: String) {
         memoryCache[key] = document
+        touchMemoryKey(key)
+        while memoryCacheOrder.count > maxMemoryCacheEntries {
+            let evictedKey = memoryCacheOrder.removeFirst()
+            memoryCache.removeValue(forKey: evictedKey)
+        }
+    }
+
+    private func touchMemoryKey(_ key: String) {
+        if let existingIndex = memoryCacheOrder.firstIndex(of: key) {
+            memoryCacheOrder.remove(at: existingIndex)
+        }
+        memoryCacheOrder.append(key)
+    }
+
+    private func saveToCache(_ document: LyricsDocument, key: String) {
+        storeInMemory(document, forKey: key)
         guard let url = cacheFileURL(for: key),
               let data = try? JSONEncoder().encode(document) else {
             return
         }
         try? data.write(to: url, options: .atomic)
+        diskWritesSincePrune += 1
+        if diskWritesSincePrune == 1 || diskWritesSincePrune >= 20 {
+            diskWritesSincePrune = 0
+            pruneDiskCacheIfNeeded()
+        }
+    }
+
+    private func pruneDiskCacheIfNeeded() {
+        guard let cacheDirectory else { return }
+        let fileManager = FileManager.default
+        let resourceKeys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey]
+        guard let fileURLs = try? fileManager.contentsOfDirectory(
+            at: cacheDirectory,
+            includingPropertiesForKeys: Array(resourceKeys),
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+
+        let now = Date()
+        var validEntries: [(url: URL, modifiedAt: Date)] = []
+
+        for fileURL in fileURLs {
+            guard let values = try? fileURL.resourceValues(forKeys: resourceKeys),
+                  values.isRegularFile == true else {
+                continue
+            }
+            let modifiedAt = values.contentModificationDate ?? .distantPast
+            if now.timeIntervalSince(modifiedAt) > maxDiskCacheAge {
+                try? fileManager.removeItem(at: fileURL)
+            } else {
+                validEntries.append((fileURL, modifiedAt))
+            }
+        }
+
+        guard validEntries.count > maxDiskCacheFiles else { return }
+        let sortedOldestFirst = validEntries.sorted { $0.modifiedAt < $1.modifiedAt }
+        let excessCount = sortedOldestFirst.count - maxDiskCacheFiles
+        for entry in sortedOldestFirst.prefix(excessCount) {
+            try? fileManager.removeItem(at: entry.url)
+        }
     }
 }
 

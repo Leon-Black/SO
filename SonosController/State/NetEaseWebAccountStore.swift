@@ -27,17 +27,9 @@ final class NetEaseWebAccountStore {
         account != nil
     }
 
-    var isPollingQR: Bool {
-        switch qrStatus {
-        case .loading, .waiting, .scanned, .verifying:
-            true
-        case .idle, .expired, .failed:
-            false
-        }
-    }
-
     private let client = NetEaseWebClient()
     private let keychainStore = KeychainCredentialStore()
+    private let isPreviewInstance: Bool
 
     private var activeQRKey: String?
     private var pollingTask: Task<Void, Never>?
@@ -50,12 +42,48 @@ final class NetEaseWebAccountStore {
     private static let maxTransientPollingFailures = 12
 
     init() {
+        self.isPreviewInstance = false
         self.account = keychainStore.loadNetEaseWebCredentials()
     }
+
+    #if DEBUG
+    /// 仅供 Xcode 预览使用：注入模拟账号或二维码状态，不读取系统钥匙串，也不发起真实网络请求。
+    static func preview(
+        account: NetEaseWebCredentials? = nil,
+        qrURL: URL? = nil,
+        qrStatus: NetEaseQRLoginStatus = .idle,
+        sessionValidity: NetEaseWebSessionValidity = .valid
+    ) -> NetEaseWebAccountStore {
+        NetEaseWebAccountStore(
+            previewAccount: account,
+            previewQRURL: qrURL,
+            previewQRStatus: qrStatus,
+            previewSessionValidity: sessionValidity
+        )
+    }
+
+    private init(
+        previewAccount: NetEaseWebCredentials?,
+        previewQRURL: URL?,
+        previewQRStatus: NetEaseQRLoginStatus,
+        previewSessionValidity: NetEaseWebSessionValidity
+    ) {
+        self.isPreviewInstance = true
+        self.account = previewAccount
+        self.qrURL = previewQRURL
+        self.qrStatus = previewQRStatus
+        self.sessionValidity = previewSessionValidity
+    }
+    #endif
 
     /// 申请新的登录二维码并启动状态轮询。
     func startQRLogin() {
         cancelQRLogin()
+        if isPreviewInstance {
+            qrURL = URL(string: "https://music.163.com/login?codekey=preview-mock-key")
+            qrStatus = .waiting
+            return
+        }
         qrStatus = .loading
         qrURL = nil
 
@@ -97,6 +125,7 @@ final class NetEaseWebAccountStore {
 
     /// 主动核验当前已保存的直连登录会话是否依然有效，并同步最新昵称与头像。
     func validateSession() {
+        guard !isPreviewInstance else { return }
         guard let currentAccount = account else {
             sessionValidity = .unknown
             return
@@ -141,10 +170,12 @@ final class NetEaseWebAccountStore {
         collectedAlbumsLoadTask?.cancel()
         collectedAlbumsLoadTask = nil
         var deleteFailureMessage: String?
-        do {
-            try keychainStore.deleteNetEaseWebCredentials()
-        } catch {
-            deleteFailureMessage = error.localizedDescription
+        if !isPreviewInstance {
+            do {
+                try keychainStore.deleteNetEaseWebCredentials()
+            } catch {
+                deleteFailureMessage = error.localizedDescription
+            }
         }
         account = nil
         createdPlaylists = []

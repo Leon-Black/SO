@@ -199,20 +199,6 @@ extension MediaGridSection {
     ]
 }
 
-extension PlaylistTrack {
-    /// 收藏歌单曲目列表的占位数据。
-    static let skeletonTracks: [PlaylistTrack] = [
-        PlaylistTrack(id: "skeleton-pt-1", position: 1, title: "晴天里的微风轻轻吹过", artist: "林海与乐队", album: "漫游指南", artworkURL: nil, resourceURI: ""),
-        PlaylistTrack(id: "skeleton-pt-2", position: 2, title: "夜空中最亮的星光", artist: "陈默", album: "蓝色海岸线", artworkURL: nil, resourceURI: ""),
-        PlaylistTrack(id: "skeleton-pt-3", position: 3, title: "城市角落的旧唱片店", artist: "北方信号", album: "城市夜话", artworkURL: nil, resourceURI: ""),
-        PlaylistTrack(id: "skeleton-pt-4", position: 4, title: "雨后初晴的午后时光", artist: "苏晚晴", album: "光影集", artworkURL: nil, resourceURI: ""),
-        PlaylistTrack(id: "skeleton-pt-5", position: 5, title: "海边日落与慢节拍", artist: "白日梦俱乐部", album: "拾光纪事", artworkURL: nil, resourceURI: ""),
-        PlaylistTrack(id: "skeleton-pt-6", position: 6, title: "穿过隧道后的霓虹灯", artist: "周屿", album: "夏日回响", artworkURL: nil, resourceURI: ""),
-        PlaylistTrack(id: "skeleton-pt-7", position: 7, title: "写给夏天的最后一首歌", artist: "林海与乐队", album: "漫游指南", artworkURL: nil, resourceURI: ""),
-        PlaylistTrack(id: "skeleton-pt-8", position: 8, title: "清晨七点的电车窗外", artist: "陈默", album: "蓝色海岸线", artworkURL: nil, resourceURI: "")
-    ]
-}
-
 extension LyricLine {
     /// 歌词区域的占位数据（长短错落，贴近真实歌词节奏）。
     static let skeletonLines: [LyricLine] = [

@@ -113,7 +113,7 @@ struct ExploreView: View {
                 Section("已隐藏的项目") {
                     ForEach(netEaseStore.hiddenExploreItems) { entry in
                         let label = if let sectionTitle = entry.sectionTitle, !sectionTitle.isEmpty {
-                            "\(entry.title)（\(sectionTitle)）"
+                            String(localized: "\(entry.title)（\(sectionTitle)）")
                         } else {
                             entry.title
                         }
@@ -139,7 +139,7 @@ struct ExploreView: View {
             Label("已隐藏内容", systemImage: "eye.slash")
         }
         #if os(macOS)
-        .help("管理并恢复已隐藏的探索分组与项目")
+        .help("管理并恢复已隐藏的发现分组与项目")
         #endif
     }
 }

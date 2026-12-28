@@ -15,7 +15,6 @@ final class PlayerStore {
     var volume: Double = 0
     var availableTransportActions: Set<String>?
     var isScanning = false
-    var isLoadingSpeaker = false
     var statusMessage: String?
     @ObservationIgnored var onOperationError: ((String) -> Void)?
     var lyricsState: LyricsLoadState = .idle
@@ -230,19 +229,11 @@ final class PlayerStore {
 
     func refreshCurrentSpeaker(includeQueue: Bool) async {
         guard let speaker = selectedSpeaker else { return }
-        if includeQueue {
-            isLoadingSpeaker = true
-        }
         let expectedQueueGeneration: UInt64?
         if includeQueue {
             expectedQueueGeneration = beginNewQueueRefreshGeneration()
         } else {
             expectedQueueGeneration = nil
-        }
-        defer {
-            if includeQueue {
-                isLoadingSpeaker = false
-            }
         }
 
         do {
@@ -251,23 +242,30 @@ final class PlayerStore {
             let previousIdentity = nowPlaying.lyricsIdentity
             let wasPlaying = playbackState.isPlaying
             let previousShuffleEnabled = playMode.isShuffleEnabled
-            playbackState = snapshot.playbackState
-            if let actions = snapshot.availableTransportActions {
+            if playbackState != snapshot.playbackState {
+                playbackState = snapshot.playbackState
+            }
+            if let actions = snapshot.availableTransportActions,
+               availableTransportActions != actions {
                 availableTransportActions = actions
             }
             let shuffleToggledExternally: Bool
             if !isUpdatingPlayMode {
                 shuffleToggledExternally = previousShuffleEnabled != snapshot.playMode.isShuffleEnabled
-                playMode = snapshot.playMode
+                if playMode != snapshot.playMode {
+                    playMode = snapshot.playMode
+                }
             } else {
                 shuffleToggledExternally = false
             }
             if !isSeekingProgress {
-                nowPlaying = snapshot.nowPlaying
+                if nowPlaying != snapshot.nowPlaying {
+                    nowPlaying = snapshot.nowPlaying
+                }
                 let trackChanged = previousIdentity != snapshot.nowPlaying.lyricsIdentity
                 let stateChanged = wasPlaying != snapshot.playbackState.isPlaying
                 syncPlaybackAnchor(
-                    elapsed: snapshot.nowPlaying.elapsedSeconds,
+                    elapsed: snapshot.elapsedSeconds,
                     isPlaying: snapshot.playbackState.isPlaying,
                     force: trackChanged || stateChanged,
                     fromSpeakerIntegerReport: true
@@ -275,9 +273,12 @@ final class PlayerStore {
                 refreshLyricsIfNeeded()
             }
             if !isAdjustingVolume {
-                volume = Double(snapshot.volume)
+                let newVolume = Double(snapshot.volume)
+                if volume != newVolume {
+                    volume = newVolume
+                }
                 if snapshot.volume > 0 {
-                    lastNonZeroVolume = Double(snapshot.volume)
+                    lastNonZeroVolume = newVolume
                 }
             }
             if includeQueue,
@@ -785,31 +786,9 @@ final class PlayerStore {
             artist: nowPlaying.artist,
             album: nowPlaying.album,
             artworkURL: nowPlaying.artworkURL,
-            elapsedSeconds: nowPlaying.elapsedSeconds,
             durationSeconds: nowPlaying.durationSeconds,
             resourceURI: nowPlaying.resourceURI
         )
-    }
-
-    func playFavorite(_ favorite: SonosFavorite, startingAt position: Int? = nil) {
-        guard let speaker = selectedSpeaker else { return }
-        Task {
-            do {
-                try await controller.playFavorite(favorite, startingAt: position, on: speaker)
-                statusMessage = nil
-                await refreshCurrentSpeaker(includeQueue: true)
-            } catch {
-                guard !error.isCancellation else { return }
-                reportOperationError(String(localized: "播放「\(favorite.title)」失败：\(error.localizedDescription)"))
-            }
-        }
-    }
-
-    func fetchTracks(for favorite: SonosFavorite) async throws -> [PlaylistTrack] {
-        guard let speaker = selectedSpeaker, let objectID = favorite.browseObjectID else {
-            return []
-        }
-        return try await controller.fetchPlaylistTracks(objectID: objectID, for: speaker)
     }
 
     private func refreshFavorites(for speaker: SonosSpeaker) async {

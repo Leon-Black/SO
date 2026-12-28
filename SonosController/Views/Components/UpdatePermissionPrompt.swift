@@ -31,9 +31,12 @@ struct AutomaticUpdatePromptPolicy {
         defaults.bool(forKey: key)
     }
 
-    func shouldPrompt(userInitiated: Bool) -> Bool {
+    func shouldPrompt(userInitiated: Bool, alreadyEnabled: Bool = false) -> Bool {
         guard userInitiated else { return false }
-        return alwaysPromptInDebug || !hasPrompted
+        if alwaysPromptInDebug {
+            return true
+        }
+        return !hasPrompted && !alreadyEnabled
     }
 
     func markPrompted() {
@@ -42,28 +45,42 @@ struct AutomaticUpdatePromptPolicy {
 }
 
 enum UpdatePermissionDecision: Equatable, Sendable {
-    case checkAutomatically(automaticallyDownload: Bool)
-    case dontCheck
+    case checkAutomatically
+    case dontCheck(dontAskAgain: Bool)
     case closed
 
-    var enablesAutomaticChecks: Bool {
-        if case .checkAutomatically = self { return true }
-        return false
+    /// 目标自动检查开关；若用户直接关闭弹窗未做决定则返回 `nil` 以保留现有设置。
+    var automaticChecksPreference: Bool? {
+        switch self {
+        case .checkAutomatically:
+            true
+        case .dontCheck:
+            false
+        case .closed:
+            nil
+        }
     }
 
-    var enablesAutomaticDownloads: Bool {
-        if case let .checkAutomatically(automaticallyDownload) = self { return automaticallyDownload }
-        return false
+    /// 是否抑制后续自动更新权限询问。
+    var suppressesFuturePrompts: Bool {
+        switch self {
+        case .checkAutomatically:
+            true
+        case .dontCheck(let dontAskAgain):
+            dontAskAgain
+        case .closed:
+            false
+        }
     }
 }
 
 private struct UpdatePermissionPromptView: View {
-    @State private var automaticallyDownload = true
+    @State private var dontAskAgain = false
     let onDecision: (UpdatePermissionDecision) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 18) {
-            appIcon
+            UpdatePromptAppIcon()
                 .frame(width: 64, height: 64)
 
             VStack(alignment: .leading, spacing: 10) {
@@ -75,7 +92,7 @@ private struct UpdatePermissionPromptView: View {
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Toggle("自动下载并安装更新", isOn: $automaticallyDownload)
+                Toggle("不再询问", isOn: $dontAskAgain)
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .toggleStyle(.checkbox)
@@ -84,10 +101,10 @@ private struct UpdatePermissionPromptView: View {
                 HStack(spacing: 10) {
                     Spacer()
                     Button("暂不开启") {
-                        onDecision(.dontCheck)
+                        onDecision(.dontCheck(dontAskAgain: dontAskAgain))
                     }
                     Button("开启") {
-                        onDecision(.checkAutomatically(automaticallyDownload: automaticallyDownload))
+                        onDecision(.checkAutomatically)
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
@@ -100,21 +117,6 @@ private struct UpdatePermissionPromptView: View {
         .padding(.vertical, 18)
         .frame(width: 470)
     }
-
-    @ViewBuilder
-    private var appIcon: some View {
-        if let icon = NSApp.applicationIconImage {
-            Image(nsImage: icon)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-        } else {
-            Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(.tint)
-        }
-    }
 }
 
 @MainActor
@@ -124,7 +126,7 @@ final class UpdatePermissionWindowController: NSWindowController, NSWindowDelega
 
     init(completion: @escaping (UpdatePermissionDecision) -> Void) {
         self.completion = completion
-        let window = Self.makeWindow()
+        let window = UpdatePromptWindowFactory.makeWindow(width: 470, title: String(localized: "软件更新"))
         super.init(window: window)
         window.delegate = self
         let hosting = NSHostingController(rootView: UpdatePermissionPromptView { [weak self] decision in
@@ -147,19 +149,36 @@ final class UpdatePermissionWindowController: NSWindowController, NSWindowDelega
         window?.makeKeyAndOrderFront(nil)
     }
 
+    static func clampedOrigin(
+        for windowSize: NSSize,
+        relativeTo statusFrame: NSRect,
+        within visibleFrame: NSRect?,
+        spacing: CGFloat = 16
+    ) -> NSPoint {
+        var targetX = statusFrame.midX - windowSize.width / 2
+        var targetY = statusFrame.minY - spacing - windowSize.height
+        if let visibleFrame {
+            if targetY < visibleFrame.minY {
+                targetY = statusFrame.maxY + spacing
+            }
+            let maxX = max(visibleFrame.minX, visibleFrame.maxX - windowSize.width)
+            let maxY = max(visibleFrame.minY, visibleFrame.maxY - windowSize.height)
+            targetX = min(max(targetX, visibleFrame.minX), maxX)
+            targetY = min(max(targetY, visibleFrame.minY), maxY)
+        }
+        return NSPoint(x: targetX, y: targetY)
+    }
+
     private func positionWindow() {
         guard let window else { return }
         if let statusWindow = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue == "SUStatus" }) {
-            let statusFrame = statusWindow.frame
-            let width = window.frame.width
-            let height = window.frame.height
             let visibleFrame = (statusWindow.screen ?? NSScreen.main)?.visibleFrame
-            let targetX = statusFrame.midX - width / 2
-            var targetY = statusFrame.minY - 16 - height
-            if let visibleFrame, targetY < visibleFrame.minY {
-                targetY = statusFrame.maxY + 16
-            }
-            window.setFrameOrigin(NSPoint(x: targetX, y: targetY))
+            let origin = Self.clampedOrigin(
+                for: window.frame.size,
+                relativeTo: statusWindow.frame,
+                within: visibleFrame
+            )
+            window.setFrameOrigin(origin)
         } else {
             window.center()
         }
@@ -183,15 +202,34 @@ final class UpdatePermissionWindowController: NSWindowController, NSWindowDelega
         }
         completion?(decision)
     }
+}
 
-    private static func makeWindow() -> NSWindow {
+struct UpdatePromptAppIcon: View {
+    var body: some View {
+        if let icon = NSApp.applicationIconImage {
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+        } else {
+            Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .foregroundStyle(.tint)
+        }
+    }
+}
+
+enum UpdatePromptWindowFactory {
+    @MainActor
+    static func makeWindow(width: CGFloat, title: String) -> NSWindow {
         let window = EscapeClosableWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 470, height: 180),
+            contentRect: NSRect(x: 0, y: 0, width: width, height: 180),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        window.title = String(localized: "软件更新")
+        window.title = title
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.standardWindowButton(.closeButton)?.isEnabled = true

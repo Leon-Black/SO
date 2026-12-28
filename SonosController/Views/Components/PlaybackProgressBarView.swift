@@ -103,7 +103,7 @@ struct PlaybackProgressBarView: View {
 
                 HStack {
                     if isBuffering {
-                        Text("正在缓冲...")
+                        Text("正在缓冲…")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(timeTextColor)
                         Spacer()

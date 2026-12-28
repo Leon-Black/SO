@@ -1,15 +1,9 @@
 import SwiftUI
 
 struct QueueListView: View {
-    enum PresentationStyle {
-        case standard
-        case immersive
-    }
-
     let tracks: [QueueTrack]
     var totalTrackCount: Int? = nil
     let currentTrackNumber: Int
-    var style: PresentationStyle = .standard
     var immersiveHorizontalInset: CGFloat = 48
     var fallbackArtworkURL: ((QueueTrack) -> URL?)? = nil
     let onSelectTrack: (QueueTrack) -> Void
@@ -27,67 +21,13 @@ struct QueueListView: View {
         Group {
             if tracks.isEmpty {
                 EmptyStateView(
-                    String(localized: "待播列表为空"),
+                    String(localized: "播放队列为空"),
                     systemImage: "music.note.list",
-                    description: String(localized: "当前音箱没有可显示的本地待播曲目。")
+                    description: String(localized: "当前音箱没有可显示的播放队列曲目。")
                 )
-            } else if style == .immersive {
-                immersiveQueueBody
             } else {
-                standardQueueBody
+                immersiveQueueBody
             }
-        }
-    }
-
-    private var standardQueueBody: some View {
-        List(tracks) { track in
-            Button {
-                onSelectTrack(track)
-            } label: {
-                HStack(spacing: 12) {
-                    ArtworkView(
-                        url: track.artworkURL,
-                        fallbackURL: fallbackArtworkURL?(track),
-                        cornerRadius: 6,
-                        maxPixelSize: 132
-                    )
-                    .frame(width: 44, height: 44)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(track.title)
-                            .font(.body)
-                            .foregroundStyle(track.position == currentTrackNumber ? Color.accentColor : .primary)
-                            .lineLimit(1)
-
-                        let subtitle = [track.artist, track.album]
-                            .filter { !$0.isEmpty }
-                            .joined(separator: " · ")
-
-                        if !subtitle.isEmpty {
-                            Text(subtitle)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-
-                    Spacer()
-
-                    if track.durationSeconds > 0 {
-                        Text(NowPlayingTrack.formatTime(track.durationSeconds))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if track.position == currentTrackNumber {
-                        Image(systemName: "waveform")
-                            .foregroundStyle(.tint)
-                            .accessibilityLabel("正在播放")
-                    }
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
         }
     }
 
@@ -180,7 +120,6 @@ struct QueueListView: View {
     QueueListView(
         tracks: tracks,
         currentTrackNumber: 2,
-        style: .immersive,
         onSelectTrack: { _ in },
         onClearQueue: {},
         onMoveTracks: { _, _ in },

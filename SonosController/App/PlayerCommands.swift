@@ -59,7 +59,7 @@ struct PlayerCommands: Commands {
             .keyboardShortcut(.downArrow, modifiers: .command)
             .disabled(store.selectedSpeaker == nil)
 
-            Button(store.volume < 1 ? String(localized: "取消静音") : String(localized: "静音")) {
+            Button(store.volume <= 0 ? String(localized: "取消静音") : String(localized: "静音")) {
                 store.toggleMute()
             }
             .keyboardShortcut(.downArrow, modifiers: [.command, .option])

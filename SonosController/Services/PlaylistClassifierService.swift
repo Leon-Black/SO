@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import FoundationModels
 import OSLog
@@ -68,8 +69,19 @@ actor PlaylistClassifierService {
         subsystem: Bundle.main.bundleIdentifier ?? "com.leon.sonoscontroller",
         category: "PlaylistClassifier"
     )
-    private let cacheStorageKey = "com.leon.sonoscontroller.dynamicPlaylistSections.v4"
-    private let radarCacheStorageKey = "com.leon.sonoscontroller.officialRadarPlaylistIDs.v1"
+    private var classificationGeneration: UInt64 = 0
+    private let cacheDirectory: URL? = {
+        guard let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let dir = base.appendingPathComponent("SonosPlaylistClassifierCache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+    private let legacyCacheStorageKey = "com.leon.sonoscontroller.dynamicPlaylistSections.v4"
+    private let legacyRadarCacheStorageKey = "com.leon.sonoscontroller.officialRadarPlaylistIDs.v1"
+    private let cacheFileName = "dynamicPlaylistSections.v5.json"
+    private let radarCacheFileName = "officialRadarPlaylistIDs.v2.json"
     private let cacheTTL: TimeInterval = 3 * 24 * 60 * 60
     private let maxItemsForSingleShot = 48
     private let maxRadarCandidates = 24
@@ -114,8 +126,12 @@ actor PlaylistClassifierService {
     ) async -> PlaylistClassificationStatus {
         guard items.count >= 4 else { return .idle }
 
+        classificationGeneration &+= 1
+        let generation = classificationGeneration
+
         let signature = buildSignature(for: items)
         if let cached = loadValidCache(matching: signature) {
+            guard !Task.isCancelled, classificationGeneration == generation else { return .idle }
             await onUpdate(cached.result)
             return .classified
         }
@@ -153,7 +169,7 @@ actor PlaylistClassifierService {
             )
 
             for try await snapshot in stream {
-                if Task.isCancelled { return .idle }
+                if Task.isCancelled || classificationGeneration != generation { return .idle }
                 let partialResult = buildResult(
                     from: snapshot.content,
                     items: targetItems,
@@ -167,7 +183,7 @@ actor PlaylistClassifierService {
                 }
             }
 
-            if Task.isCancelled { return .idle }
+            if Task.isCancelled || classificationGeneration != generation { return .idle }
 
             // 流式结束后，把未分配到的剩余歌单收口到「更多精选」，确保不遗漏任何歌单
             let finalSections = appendUnassignedItems(
@@ -183,6 +199,7 @@ actor PlaylistClassifierService {
                 if finalResult != latestResult {
                     await onUpdate(finalResult)
                 }
+                guard !Task.isCancelled, classificationGeneration == generation else { return .idle }
                 saveCache(
                     CachedClassification(
                         signature: signature,
@@ -303,9 +320,11 @@ actor PlaylistClassifierService {
     }
 
     private func buildSignature(for items: [MusicServiceItem]) -> String {
-        items
+        let raw = items
             .map { "\($0.id):\($0.title):\(String($0.subtitle.prefix(32)))" }
             .joined(separator: "|")
+        let digest = SHA256.hash(data: Data(raw.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
     }
 
     func filterOfficialRadarPlaylists(items: [MusicServiceItem]) async -> [String] {
@@ -371,7 +390,8 @@ actor PlaylistClassifierService {
     }
 
     private func loadValidRadarCache(matching signature: String) -> CachedRadarIDs? {
-        guard let data = UserDefaults.standard.data(forKey: radarCacheStorageKey),
+        guard let url = cacheDirectory?.appendingPathComponent(radarCacheFileName),
+              let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode(CachedRadarIDs.self, from: data),
               decoded.signature == signature,
               Date().timeIntervalSince(decoded.cachedAt) < cacheTTL else {
@@ -381,13 +401,17 @@ actor PlaylistClassifierService {
     }
 
     private func saveRadarCache(_ cached: CachedRadarIDs) {
-        if let encoded = try? JSONEncoder().encode(cached) {
-            UserDefaults.standard.set(encoded, forKey: radarCacheStorageKey)
+        UserDefaults.standard.removeObject(forKey: legacyRadarCacheStorageKey)
+        guard let url = cacheDirectory?.appendingPathComponent(radarCacheFileName),
+              let encoded = try? JSONEncoder().encode(cached) else {
+            return
         }
+        try? encoded.write(to: url, options: .atomic)
     }
 
     private func loadValidCache(matching signature: String) -> CachedClassification? {
-        guard let data = UserDefaults.standard.data(forKey: cacheStorageKey),
+        guard let url = cacheDirectory?.appendingPathComponent(cacheFileName),
+              let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode(CachedClassification.self, from: data),
               decoded.signature == signature,
               Date().timeIntervalSince(decoded.cachedAt) < cacheTTL else {
@@ -397,8 +421,11 @@ actor PlaylistClassifierService {
     }
 
     private func saveCache(_ cached: CachedClassification) {
-        if let encoded = try? JSONEncoder().encode(cached) {
-            UserDefaults.standard.set(encoded, forKey: cacheStorageKey)
+        UserDefaults.standard.removeObject(forKey: legacyCacheStorageKey)
+        guard let url = cacheDirectory?.appendingPathComponent(cacheFileName),
+              let encoded = try? JSONEncoder().encode(cached) else {
+            return
         }
+        try? encoded.write(to: url, options: .atomic)
     }
 }

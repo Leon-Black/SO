@@ -3,25 +3,25 @@ import SwiftUI
 /// 应用级业务排版令牌，将统一的界面语义角色映射到各平台最贴合原生规范的系统语义字体。
 /// 所有样式均基于系统原生文本样式，完整支持系统级动态字体缩放与无障碍粗体文本设置。
 enum AppTextStyle {
-    /// 首页及内容区的分组标题（macOS 22pt 一级标题加粗，iOS 22pt 二级标题加粗）。
+    /// 首页及内容区的分组标题（macOS 一级标题加粗，iOS 三级标题加粗）。
     case sectionTitle
-    /// 专属推荐大卡片的底部主标题（macOS 26pt 大标题超粗，iOS 22pt 二级标题超粗）。
+    /// 专属推荐大卡片的底部主标题（macOS 二级标题超粗加宽，iOS 正文标题超粗加宽）。
     case featuredCardTitle
-    /// 专属推荐大卡片的底部描述文字（macOS 13pt 正文，iOS 13pt 脚注）。
+    /// 专属推荐大卡片的底部描述文字（macOS 正文，iOS 脚注）。
     case featuredCardDescription
-    /// 歌单/专辑等网格卡片的主标题（macOS 15pt 三级标题加粗，iOS 15pt 副标题加粗）。
+    /// 歌单/专辑等网格卡片的主标题（macOS 三级标题加粗，iOS 副标题加粗）。
     case mediaCardTitle
-    /// 歌单/专辑等网格卡片的描述文字（macOS 13pt 正文，iOS 13pt 脚注）。
+    /// 歌单/专辑等网格卡片的描述文字（macOS 正文，iOS 脚注）。
     case mediaCardDescription
-    /// 歌单/艺术家二级详情页的头部主标题（macOS 26pt 大标题加粗，iOS 28pt 一级标题加粗）。
+    /// 歌单/艺术家二级详情页的头部主标题（macOS 大标题加粗，iOS 二级标题加粗）。
     case detailHeaderTitle
-    /// 歌单/艺术家二级详情页的头部描述文字（macOS 15pt 三级标题，iOS 15pt 副标题）。
+    /// 歌单/艺术家二级详情页的头部描述文字（macOS 正文，iOS 副标题）。
     case detailHeaderDescription
-    /// 曲目列表行的歌曲主标题（macOS 13pt 正文加粗，iOS 15pt 副标题加粗）。
+    /// 曲目列表行的歌曲主标题（macOS 正文加粗，iOS 副标题加粗）。
     case trackRowTitle
-    /// 曲目列表行的序号、专辑、歌手与时长等次要信息（macOS 13pt 正文，iOS 13pt 脚注）。
+    /// 曲目列表行的序号、专辑、歌手与时长等次要信息（macOS 正文，iOS 脚注）。
     case trackRowMetadata
-    /// 空状态提示的主标题（macOS 二级标题加粗，iOS 二级标题加粗）。
+    /// 空状态提示的主标题（macOS 二级标题加粗，iOS 三级标题加粗）。
     case emptyStateTitle
     /// 空状态提示的说明文字（macOS 正文，iOS 副标题）。
     case emptyStateDescription

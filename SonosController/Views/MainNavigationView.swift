@@ -40,6 +40,7 @@ struct MainNavigationView: View {
     @State private var isShowingNowPlaying = false
     @State private var iosActivePanel: NowPlayingView.RightPanel = .none
     @Namespace private var nowPlayingTransition
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
 
     @State private var isShowingUnlikeError = false
@@ -94,7 +95,7 @@ struct MainNavigationView: View {
                 }
             }
             #if os(iOS)
-            .sheet(isPresented: iosSearchFallbackAccountSheetBinding) {
+            .sheet(isPresented: iosAccountSheetBinding) {
                 NetEaseQRLoginSheet(webAccountStore: netEaseStore.webAccountStore)
             }
             #endif
@@ -176,30 +177,36 @@ struct MainNavigationView: View {
         }
     }
     #else
+    private var usesCompactAccountSheet: Bool {
+        horizontalSizeClass == .compact || selectedTab == .search
+    }
+
     private func iosAccountPopoverBinding(for tab: AppTab) -> Binding<Bool> {
         Binding(
             get: {
-                selectedTab == tab && netEaseStore.webAccountStore.isShowingLoginSheet
+                !usesCompactAccountSheet
+                    && selectedTab == tab
+                    && netEaseStore.webAccountStore.isShowingLoginSheet
             },
             set: { newValue in
                 if newValue {
                     netEaseStore.webAccountStore.isShowingLoginSheet = true
-                } else if selectedTab == tab {
+                } else if !usesCompactAccountSheet && selectedTab == tab {
                     netEaseStore.webAccountStore.isShowingLoginSheet = false
                 }
             }
         )
     }
 
-    private var iosSearchFallbackAccountSheetBinding: Binding<Bool> {
+    private var iosAccountSheetBinding: Binding<Bool> {
         Binding(
             get: {
-                selectedTab == .search && netEaseStore.webAccountStore.isShowingLoginSheet
+                usesCompactAccountSheet && netEaseStore.webAccountStore.isShowingLoginSheet
             },
             set: { newValue in
                 if newValue {
                     netEaseStore.webAccountStore.isShowingLoginSheet = true
-                } else if selectedTab == .search {
+                } else if usesCompactAccountSheet {
                     netEaseStore.webAccountStore.isShowingLoginSheet = false
                 }
             }
@@ -512,9 +519,6 @@ struct MainNavigationView: View {
     @ViewBuilder
     private func macDestinationView(for route: DetailRoute) -> some View {
         switch route {
-        case .section(let section):
-            macRootSectionView
-                .navigationTitle(section.title)
         case .homeSection(let destination):
             HomePlaylistSectionView(
                 destination: destination,
@@ -772,7 +776,7 @@ struct MainNavigationView: View {
                         switch searchScope {
                         case .currentPlaylist, .library:
                             LocalSearchResultsView(
-                                scope: searchScope,
+                                scope: searchScope == .currentPlaylist ? .currentPlaylist : .library,
                                 query: searchText,
                                 activeFolder: activeSearchFolder,
                                 netEaseStore: netEaseStore,
@@ -1169,8 +1173,6 @@ struct MainNavigationView: View {
                 } else {
                     await netEaseStore.refreshLibrary(using: speaker)
                 }
-            case .section(let section):
-                await refreshSection(section, using: speaker)
             }
             return
         }
@@ -1307,6 +1309,9 @@ struct MainNavigationView: View {
             item,
             favorites: store.favorites,
             asNext: asNext,
+            currentTrackNumber: store.nowPlaying.trackNumber,
+            queueTotalCount: max(store.queueTotalCount, store.queue.count),
+            isShuffleEnabled: store.playMode.isShuffleEnabled,
             on: speaker
         )
         if added {
@@ -1369,7 +1374,6 @@ struct MainNavigationView: View {
         artist: "苏晚晴",
         album: "霓虹信件",
         artworkURL: nil,
-        elapsedSeconds: 82,
         durationSeconds: 228,
         resourceURI: ""
     )

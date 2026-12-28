@@ -360,10 +360,6 @@ private struct NativeVolumePopoverPresenter<PopoverContent: View>: NSViewReprese
         }
     }
 
-    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
-        coordinator.closeIfNeeded()
-    }
-
     private final class HoverTrackingHostingView<Content: View>: NSHostingView<Content> {
         var onHoverChanged: (Bool) -> Void
         private var hoverTrackingArea: NSTrackingArea?
@@ -750,7 +746,6 @@ private struct NativeVerticalVolumeSlider: NSViewRepresentable {
         artist: "苏晚晴",
         album: "霓虹信件",
         artworkURL: nil,
-        elapsedSeconds: 74,
         durationSeconds: 228,
         resourceURI: ""
     )

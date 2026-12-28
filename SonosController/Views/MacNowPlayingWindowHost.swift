@@ -504,7 +504,7 @@ struct MacNowPlayingTopBar: View {
                 )
 
                 MacLyricsTranslationButton(
-                    isEnabled: hasLyricsTranslation,
+                    isEnabled: activePanel == .lyrics && hasLyricsTranslation,
                     showTranslation: $showLyricsTranslation
                 )
             }

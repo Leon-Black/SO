@@ -86,7 +86,7 @@ struct MiniPlayerAccessoryView: View {
         if store.nowPlaying.artist.isEmpty {
             return store.nowPlaying.title
         }
-        return "\(store.nowPlaying.title)，\(store.nowPlaying.artist)"
+        return String(localized: "\(store.nowPlaying.title)，\(store.nowPlaying.artist)")
     }
 }
 
@@ -100,7 +100,6 @@ struct MiniPlayerAccessoryView: View {
         artist: "苏晚晴",
         album: "霓虹信件",
         artworkURL: nil,
-        elapsedSeconds: 74,
         durationSeconds: 228,
         resourceURI: ""
     )

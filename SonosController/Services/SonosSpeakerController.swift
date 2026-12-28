@@ -21,6 +21,7 @@ struct SonosSpeakerSnapshot: Sendable {
     let playbackState: PlaybackState
     let playMode: PlayMode
     let nowPlaying: NowPlayingTrack
+    let elapsedSeconds: Double
     let volume: Int
     let availableTransportActions: Set<String>?
     let queuePage: SonosQueuePage?
@@ -68,10 +69,12 @@ struct SonosSpeakerController: Sendable {
         async let transportActionsTask = fetchCurrentTransportActionsSafely(for: speaker)
         async let queueTask: SonosQueuePage? = includeQueue ? (try await fetchQueuePage(for: speaker)) : nil
 
+        let (nowPlaying, elapsedSeconds) = try await trackTask
         return try await SonosSpeakerSnapshot(
             playbackState: stateTask,
             playMode: playModeTask,
-            nowPlaying: trackTask,
+            nowPlaying: nowPlaying,
+            elapsedSeconds: elapsedSeconds,
             volume: volumeTask,
             availableTransportActions: transportActionsTask,
             queuePage: queueTask
@@ -122,7 +125,7 @@ struct SonosSpeakerController: Sendable {
         return PlaybackState(rawValue: rawState) ?? .unknown
     }
 
-    func fetchNowPlaying(for speaker: SonosSpeaker) async throws -> NowPlayingTrack {
+    func fetchNowPlaying(for speaker: SonosSpeaker) async throws -> (track: NowPlayingTrack, elapsedSeconds: Double) {
         let xml = try await soapClient.sendAction(
             to: speaker,
             controlPath: avTransportPath,
@@ -143,15 +146,17 @@ struct SonosSpeakerController: Sendable {
         let parsedTrack = xmlParser.parseDIDLTracks(xml: metadataXML).first
 
         guard let parsedTrack else {
-            return NowPlayingTrack(
-                trackNumber: trackNumber,
-                title: NowPlayingTrack.emptyTitle,
-                artist: "",
-                album: "",
-                artworkURL: nil,
-                elapsedSeconds: elapsed,
-                durationSeconds: duration,
-                resourceURI: trackURI
+            return (
+                NowPlayingTrack(
+                    trackNumber: trackNumber,
+                    title: NowPlayingTrack.emptyTitle,
+                    artist: "",
+                    album: "",
+                    artworkURL: nil,
+                    durationSeconds: duration,
+                    resourceURI: trackURI
+                ),
+                elapsed
             )
         }
 
@@ -161,15 +166,17 @@ struct SonosSpeakerController: Sendable {
             speakerPort: speaker.port
         )
 
-        return NowPlayingTrack(
-            trackNumber: trackNumber,
-            title: parsedTrack.title,
-            artist: parsedTrack.artist,
-            album: parsedTrack.album,
-            artworkURL: artworkURL,
-            elapsedSeconds: elapsed,
-            durationSeconds: duration,
-            resourceURI: trackURI.isEmpty ? parsedTrack.resourceURI : trackURI
+        return (
+            NowPlayingTrack(
+                trackNumber: trackNumber,
+                title: parsedTrack.title,
+                artist: parsedTrack.artist,
+                album: parsedTrack.album,
+                artworkURL: artworkURL,
+                durationSeconds: duration,
+                resourceURI: trackURI.isEmpty ? parsedTrack.resourceURI : trackURI
+            ),
+            elapsed
         )
     }
 
@@ -304,46 +311,6 @@ struct SonosSpeakerController: Sendable {
         }
     }
 
-    func fetchPlaylistTracks(
-        objectID: String,
-        for speaker: SonosSpeaker,
-        limit: Int = 200
-    ) async throws -> [PlaylistTrack] {
-        let xml = try await soapClient.sendAction(
-            to: speaker,
-            controlPath: contentDirectoryPath,
-            serviceType: contentDirectoryService,
-            action: "Browse",
-            arguments: [
-                ("ObjectID", objectID),
-                ("BrowseFlag", "BrowseDirectChildren"),
-                ("Filter", "*"),
-                ("StartingIndex", "0"),
-                ("RequestedCount", String(limit)),
-                ("SortCriteria", "")
-            ]
-        )
-
-        let resultXML = xmlParser.extractTagValue("Result", from: xml) ?? ""
-        let didlTracks = xmlParser.parseDIDLTracks(xml: resultXML)
-
-        return didlTracks.enumerated().map { index, item in
-            PlaylistTrack(
-                id: "\(objectID)-\(index + 1)-\(item.title)",
-                position: index + 1,
-                title: item.title,
-                artist: item.artist,
-                album: item.album,
-                artworkURL: xmlParser.resolveArtworkURL(
-                    path: item.artworkPath,
-                    speakerHost: speaker.host,
-                    speakerPort: speaker.port
-                ),
-                resourceURI: item.resourceURI
-            )
-        }
-    }
-
     func play(on speaker: SonosSpeaker) async throws {
         _ = try await soapClient.sendAction(
             to: speaker,
@@ -452,54 +419,6 @@ struct SonosSpeakerController: Sendable {
         )
     }
 
-    func playFavorite(
-        _ favorite: SonosFavorite,
-        startingAt position: Int? = nil,
-        on speaker: SonosSpeaker
-    ) async throws {
-        guard !favorite.resourceURI.isEmpty else {
-            throw SonosClientError.unreadablePayload
-        }
-
-        if favorite.prefersDirectPlayback && position == nil {
-            try await setAVTransportURI(
-                uri: favorite.resourceURI,
-                metadata: favorite.resourceMetadata,
-                on: speaker
-            )
-            try await play(on: speaker)
-            return
-        }
-
-        do {
-            try await clearQueue(on: speaker)
-            try await addURIToQueue(
-                uri: favorite.resourceURI,
-                metadata: favorite.resourceMetadata,
-                on: speaker
-            )
-            try await setAVTransportURI(
-                uri: "x-rincon-queue:\(speaker.rinconID)#0",
-                metadata: "",
-                on: speaker
-            )
-            if let position, position > 1 {
-                try await selectQueueTrack(at: position, on: speaker)
-            } else {
-                try await play(on: speaker)
-            }
-        } catch {
-            guard position == nil else { throw error }
-            // 部分电台或单条资源不支持加入队列，降级为直接播放。
-            try await setAVTransportURI(
-                uri: favorite.resourceURI,
-                metadata: favorite.resourceMetadata,
-                on: speaker
-            )
-            try await play(on: speaker)
-        }
-    }
-
     func fetchHouseholdID(for speaker: SonosSpeaker) async throws -> String {
         let xml = try await soapClient.sendAction(
             to: speaker,
@@ -566,6 +485,12 @@ struct SonosSpeakerController: Sendable {
     ) async throws {
         let payload = buildPlaybackPayload(for: item, service: service, account: account)
 
+        if item.isProgrammedRadio {
+            try await setAVTransportURI(uri: payload.uri, metadata: payload.metadata, on: speaker)
+            try await play(on: speaker)
+            return
+        }
+
         do {
             try await clearQueue(on: speaker)
             try await addURIToQueue(uri: payload.uri, metadata: payload.metadata, on: speaker)
@@ -589,18 +514,27 @@ struct SonosSpeakerController: Sendable {
         account: MusicServicePlaybackAccount,
         on speaker: SonosSpeaker
     ) async throws {
-        guard !items.isEmpty else { return }
+        guard let firstItem = items.first else { return }
+        try Task.checkCancellation()
         try await clearQueue(on: speaker)
-        for item in items {
-            let payload = buildPlaybackPayload(for: item, service: service, account: account)
-            try await addURIToQueue(uri: payload.uri, metadata: payload.metadata, on: speaker)
-        }
+        try Task.checkCancellation()
+
+        // 先将首曲入队并立即开播，大幅缩短长歌单的等待起播耗时
+        let firstPayload = buildPlaybackPayload(for: firstItem, service: service, account: account)
+        try await addURIToQueue(uri: firstPayload.uri, metadata: firstPayload.metadata, on: speaker)
         try await setAVTransportURI(
             uri: "x-rincon-queue:\(speaker.rinconID)#0",
             metadata: "",
             on: speaker
         )
         try await play(on: speaker)
+
+        // 其余曲目在保证兼容性的前提下继续逐首追加，支持任务取消且单首失败不中断已开播音乐
+        for item in items.dropFirst() {
+            try Task.checkCancellation()
+            let payload = buildPlaybackPayload(for: item, service: service, account: account)
+            try? await addURIToQueue(uri: payload.uri, metadata: payload.metadata, on: speaker)
+        }
     }
 
     func enqueueMusicServiceItem(
@@ -608,10 +542,31 @@ struct SonosSpeakerController: Sendable {
         service: MusicServiceDescriptor,
         account: MusicServicePlaybackAccount,
         asNext: Bool = false,
+        fallbackTrackNumber: Int = 0,
+        fallbackQueueCount: Int = 0,
+        fallbackIsShuffleEnabled: Bool = false,
         on speaker: SonosSpeaker
     ) async throws {
         let payload = buildPlaybackPayload(for: item, service: service, account: account)
-        try await addURIToQueue(uri: payload.uri, metadata: payload.metadata, asNext: asNext, on: speaker)
+        let insertion: (desiredPosition: Int, enqueueAsNext: Bool)
+        if asNext {
+            insertion = await resolveNextInsertionParameters(
+                for: speaker,
+                fallbackTrackNumber: fallbackTrackNumber,
+                fallbackQueueCount: fallbackQueueCount,
+                fallbackIsShuffleEnabled: fallbackIsShuffleEnabled
+            )
+            try Task.checkCancellation()
+        } else {
+            insertion = (0, false)
+        }
+        try await addURIToQueue(
+            uri: payload.uri,
+            metadata: payload.metadata,
+            desiredPosition: insertion.desiredPosition,
+            asNext: insertion.enqueueAsNext,
+            on: speaker
+        )
     }
 
     func enqueueMusicServiceItems(
@@ -621,6 +576,7 @@ struct SonosSpeakerController: Sendable {
         on speaker: SonosSpeaker
     ) async throws {
         for item in items {
+            try Task.checkCancellation()
             let payload = buildPlaybackPayload(for: item, service: service, account: account)
             try await addURIToQueue(uri: payload.uri, metadata: payload.metadata, on: speaker)
         }
@@ -632,6 +588,19 @@ struct SonosSpeakerController: Sendable {
         account: MusicServicePlaybackAccount
     ) -> (uri: String, metadata: String) {
         let encodedID = encodeSonosItemID(item.id)
+
+        if item.isProgrammedRadio {
+            let uri = "x-sonosapi-radio:\(encodedID)?sid=\(service.id)&flags=8300&sn=\(account.serialNumber)"
+            let metadata = buildDIDLMetadata(
+                itemID: "100c206c\(encodedID)",
+                parentID: "00080004RecommendList",
+                title: item.title,
+                upnpClass: "object.item.audioItem.audioBroadcast",
+                accountDescriptor: account.accountDescriptor,
+                artworkURL: item.artworkURL
+            )
+            return (uri, metadata)
+        }
 
         if item.isContainer {
             let isAlbum = item.itemType.lowercased() == "album"
@@ -763,9 +732,86 @@ struct SonosSpeakerController: Sendable {
         )
     }
 
+    private func resolveNextInsertionParameters(
+        for speaker: SonosSpeaker,
+        fallbackTrackNumber: Int,
+        fallbackQueueCount: Int,
+        fallbackIsShuffleEnabled: Bool
+    ) async -> (desiredPosition: Int, enqueueAsNext: Bool) {
+        async let trackNumberTask = fetchCurrentTrackNumberSafely(for: speaker)
+        async let mediaInfoTask = fetchQueueMediaInfoSafely(for: speaker)
+        async let playModeTask = fetchPlayModeSafely(for: speaker)
+
+        let liveTrackNumber = await trackNumberTask
+        let liveMediaInfo = await mediaInfoTask
+        let livePlayMode = await playModeTask
+
+        let isShuffleEnabled = livePlayMode?.isShuffleEnabled ?? fallbackIsShuffleEnabled
+        let currentTrackNumber = liveTrackNumber ?? fallbackTrackNumber
+
+        if let liveMediaInfo {
+            guard liveMediaInfo.isQueueTransport,
+                  liveMediaInfo.trackCount > 0,
+                  currentTrackNumber > 0 else {
+                return (0, isShuffleEnabled)
+            }
+            // 当前正在播放最后一首时传 0 追加到队列末尾，既紧接在当前曲目后又避免越界错误。
+            let desiredPosition = currentTrackNumber < liveMediaInfo.trackCount
+                ? currentTrackNumber + 1
+                : 0
+            return (desiredPosition, isShuffleEnabled)
+        }
+
+        guard currentTrackNumber > 0, fallbackQueueCount > 0 else {
+            return (0, isShuffleEnabled)
+        }
+        if currentTrackNumber >= fallbackQueueCount {
+            return (0, isShuffleEnabled)
+        }
+        return (currentTrackNumber + 1, isShuffleEnabled)
+    }
+
+    private func fetchCurrentTrackNumberSafely(for speaker: SonosSpeaker) async -> Int? {
+        guard let xml = try? await soapClient.sendAction(
+            to: speaker,
+            controlPath: avTransportPath,
+            serviceType: avTransportService,
+            action: "GetPositionInfo",
+            arguments: [("InstanceID", "0")]
+        ),
+              let rawTrack = xmlParser.extractTagValue("Track", from: xml)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              let trackNumber = Int(rawTrack) else {
+            return nil
+        }
+        return trackNumber
+    }
+
+    private func fetchQueueMediaInfoSafely(for speaker: SonosSpeaker) async -> (isQueueTransport: Bool, trackCount: Int)? {
+        guard let xml = try? await soapClient.sendAction(
+            to: speaker,
+            controlPath: avTransportPath,
+            serviceType: avTransportService,
+            action: "GetMediaInfo",
+            arguments: [("InstanceID", "0")]
+        ) else {
+            return nil
+        }
+        let fields = xmlParser.extractTagValues(["CurrentURI", "NrTracks"], from: xml)
+        let currentURI = (fields["CurrentURI"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let trackCount = Int((fields["NrTracks"] ?? "0").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        let isQueueTransport = currentURI.lowercased().hasPrefix("x-rincon-queue:")
+        return (isQueueTransport, trackCount)
+    }
+
+    private func fetchPlayModeSafely(for speaker: SonosSpeaker) async -> PlayMode? {
+        try? await fetchPlayMode(for: speaker)
+    }
+
     private func addURIToQueue(
         uri: String,
         metadata: String,
+        desiredPosition: Int = 0,
         asNext: Bool = false,
         on speaker: SonosSpeaker
     ) async throws {
@@ -778,7 +824,7 @@ struct SonosSpeakerController: Sendable {
                 ("InstanceID", "0"),
                 ("EnqueuedURI", uri),
                 ("EnqueuedURIMetaData", metadata),
-                ("DesiredFirstTrackNumberEnqueued", "0"),
+                ("DesiredFirstTrackNumberEnqueued", String(max(desiredPosition, 0))),
                 ("EnqueueAsNext", asNext ? "1" : "0")
             ],
             timeout: 20

@@ -257,7 +257,7 @@ enum MediaCollectionContextMenuBuilder {
                     onPlay(item)
                 })
             )
-            if let onEnqueue {
+            if item.supportsQueueInsertion, let onEnqueue {
                 playbackItems.append(
                     .action(MediaContextMenuAction(MediaAction.enqueue) {
                         onEnqueue(item)

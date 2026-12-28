@@ -6,7 +6,6 @@ struct NowPlayingTrack: Equatable, Sendable {
     let artist: String
     let album: String
     let artworkURL: URL?
-    let elapsedSeconds: Double
     let durationSeconds: Double
     let resourceURI: String
 
@@ -21,7 +20,6 @@ struct NowPlayingTrack: Equatable, Sendable {
             artist: "",
             album: "",
             artworkURL: nil,
-            elapsedSeconds: 0,
             durationSeconds: 0,
             resourceURI: ""
         )
@@ -36,11 +34,6 @@ struct NowPlayingTrack: Equatable, Sendable {
         "\(title)|\(artist)|\(Int(durationSeconds.rounded()))|\(resourceURI)"
     }
 
-    var progress: Double {
-        guard durationSeconds > 0 else { return 0 }
-        return min(max(elapsedSeconds / durationSeconds, 0), 1)
-    }
-
     static func formatTime(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         let total = Int(seconds)
@@ -51,7 +44,7 @@ struct NowPlayingTrack: Equatable, Sendable {
         if hours > 0 {
             return String(format: "%d:%02d:%02d", hours, minutes, remainingSeconds)
         }
-        return String(format: "%02d:%02d", minutes, remainingSeconds)
+        return String(format: "%d:%02d", minutes, remainingSeconds)
     }
 
     static func formatRemainingTime(elapsed: Double, duration: Double) -> String {

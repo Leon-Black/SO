@@ -134,19 +134,12 @@ struct MusicSearchResultsView: View {
             }
             _ = await webPlaylistsLoad
         }
-        .alert("操作失败", isPresented: $isShowingActionError) {
-            if actionErrorNeedsWebLogin {
-                Button("重新扫码登录") {
-                    actionErrorNeedsWebLogin = false
-                    netEaseStore.webAccountStore.isShowingLoginSheet = true
-                }
-            }
-            Button("确定", role: .cancel) {
-                actionErrorNeedsWebLogin = false
-            }
-        } message: {
-            Text(actionErrorMessage)
-        }
+        .netEaseActionErrorAlert(
+            isPresented: $isShowingActionError,
+            message: actionErrorMessage,
+            needsWebLogin: $actionErrorNeedsWebLogin,
+            webAccountStore: netEaseStore.webAccountStore
+        )
         .onDisappear {
             resolvingLinkTask?.cancel()
             resolvingLinkTask = nil
@@ -254,20 +247,27 @@ struct MusicSearchResultsView: View {
                     }
                 }
             } else {
+                let targetPlaylists = netEaseStore.webAccountStore.isSignedIn
+                    ? netEaseStore.webTargetPlaylists()
+                    : []
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        trackRow(index: index + 1, item: item)
+                        trackRow(
+                            index: index + 1,
+                            item: item,
+                            targetPlaylists: item.isContainer ? [] : targetPlaylists
+                        )
                     }
                 }
             }
         }
     }
 
-    private func trackRow(index: Int, item: MusicServiceItem) -> some View {
-        let playlists = (!item.isContainer && netEaseStore.webAccountStore.isSignedIn)
-            ? netEaseStore.webTargetPlaylists()
-            : []
-
+    private func trackRow(
+        index: Int,
+        item: MusicServiceItem,
+        targetPlaylists: [NetEaseWebPlaylist]
+    ) -> some View {
         return MediaTrackRowView(
             index: index,
             item: item,
@@ -285,7 +285,7 @@ struct MusicSearchResultsView: View {
                 guard let speaker else { return }
                 toggleLike(for: track, using: speaker)
             } : nil,
-            targetPlaylists: playlists,
+            targetPlaylists: targetPlaylists,
             onAddToPlaylist: (!item.isContainer && netEaseStore.webAccountStore.isSignedIn) ? { track, playlist in
                 addTrackToWebPlaylist(track, playlist: playlist)
             } : nil,

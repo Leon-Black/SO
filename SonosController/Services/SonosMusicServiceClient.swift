@@ -45,6 +45,7 @@ struct SonosMusicServiceClient: Sendable {
     private let defaultDeviceID = "00-0E-58-00-00-01:1"
     private let xmlParser = SonosXMLParser()
     private let session: URLSession
+    private let credentialCoordinator: CredentialRefreshCoordinator
 
     private static var platformSonosAppName: String {
         #if os(iOS)
@@ -67,12 +68,21 @@ struct SonosMusicServiceClient: Sendable {
         return "\(version.majorVersion).\(version.minorVersion)"
     }
 
-    init(timeout: TimeInterval = 12) {
+    init(timeout: TimeInterval = 12, keychainStore: KeychainCredentialStore = KeychainCredentialStore()) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout
         configuration.waitsForConnectivity = false
         self.session = URLSession(configuration: configuration)
+        self.credentialCoordinator = CredentialRefreshCoordinator(keychainStore: keychainStore)
+    }
+
+    func seedCredentials(_ credentials: MusicServiceCredentials) async {
+        await credentialCoordinator.seed(credentials)
+    }
+
+    func clearCachedCredentials(forServiceID serviceID: String) async {
+        await credentialCoordinator.clear(serviceID: serviceID)
     }
 
     func beginAuthorization(
@@ -411,6 +421,20 @@ struct SonosMusicServiceClient: Sendable {
         )
     }
 
+    private func isSOAPFaultResponse(_ response: (statusCode: Int, body: String)) -> Bool {
+        if !(200...299).contains(response.statusCode) {
+            return true
+        }
+        return xmlParser.extractTagValue("faultcode", from: response.body) != nil
+            || xmlParser.extractTagValue("faultstring", from: response.body) != nil
+    }
+
+    private func isAuthenticationErrorFault(_ body: String) -> Bool {
+        body.contains("AuthTokenExpired")
+            || body.contains("LoginUnauthorized")
+            || body.contains("LoginInvalid")
+    }
+
     private func executeAuthenticatedRateRequest(
         service: MusicServiceDescriptor,
         credentials: MusicServiceCredentials,
@@ -418,14 +442,15 @@ struct SonosMusicServiceClient: Sendable {
         logContext: String,
         allowTokenRefresh: Bool
     ) async throws -> MusicServiceRateResult {
+        let effectiveCredentials = await credentialCoordinator.effectiveCredentials(for: credentials)
         let headerXML = """
         <ns:credentials>
-            <ns:deviceId>\(escapeXML(credentials.deviceID))</ns:deviceId>
+            <ns:deviceId>\(escapeXML(effectiveCredentials.deviceID))</ns:deviceId>
             <ns:deviceProvider>Sonos</ns:deviceProvider>
             <ns:loginToken>
-                <ns:token>\(escapeXML(credentials.authToken))</ns:token>
-                <ns:key>\(escapeXML(credentials.privateKey))</ns:key>
-                <ns:householdId>\(escapeXML(credentials.householdID))</ns:householdId>
+                <ns:token>\(escapeXML(effectiveCredentials.authToken))</ns:token>
+                <ns:key>\(escapeXML(effectiveCredentials.privateKey))</ns:key>
+                <ns:householdId>\(escapeXML(effectiveCredentials.householdID))</ns:householdId>
             </ns:loginToken>
         </ns:credentials>
         """
@@ -437,7 +462,8 @@ struct SonosMusicServiceClient: Sendable {
             bodyXML: bodyXML
         )
 
-        if response.body.contains("TokenRefreshRequired"), allowTokenRefresh {
+        let isFault = isSOAPFaultResponse(response)
+        if isFault, response.body.contains("TokenRefreshRequired"), allowTokenRefresh {
             let newToken = xmlParser.extractTagValue("authToken", from: response.body)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let newKey = xmlParser.extractTagValue("privateKey", from: response.body)?
@@ -446,17 +472,22 @@ struct SonosMusicServiceClient: Sendable {
                 throw MusicServiceClientError.authenticationRequired
             }
 
-            let updatedCredentials = MusicServiceCredentials(
-                serviceID: credentials.serviceID,
-                householdID: credentials.householdID,
-                deviceID: credentials.deviceID,
+            let candidateCredentials = MusicServiceCredentials(
+                serviceID: effectiveCredentials.serviceID,
+                householdID: effectiveCredentials.householdID,
+                deviceID: effectiveCredentials.deviceID,
                 authToken: newToken,
-                privateKey: newKey.isEmpty ? credentials.privateKey : newKey
+                privateKey: newKey.isEmpty ? effectiveCredentials.privateKey : newKey
+            )
+            // 先串行协调并第一时间落盘持久化，防止并发覆盖或重试网络抖动导致新令牌丢失
+            let persistedCredentials = await credentialCoordinator.commitRefreshedCredentials(
+                candidateCredentials,
+                replacing: effectiveCredentials
             )
 
             let retried = try await executeAuthenticatedRateRequest(
                 service: service,
-                credentials: updatedCredentials,
+                credentials: persistedCredentials,
                 bodyXML: bodyXML,
                 logContext: logContext,
                 allowTokenRefresh: false
@@ -464,13 +495,11 @@ struct SonosMusicServiceClient: Sendable {
             return MusicServiceRateResult(
                 shouldSkip: retried.shouldSkip,
                 messageStringID: retried.messageStringID,
-                refreshedCredentials: updatedCredentials
+                refreshedCredentials: persistedCredentials
             )
         }
 
-        if response.body.contains("AuthTokenExpired")
-            || response.body.contains("LoginUnauthorized")
-            || response.body.contains("LoginInvalid") {
+        if isFault, isAuthenticationErrorFault(response.body) {
             throw MusicServiceClientError.authenticationRequired
         }
 
@@ -504,7 +533,7 @@ struct SonosMusicServiceClient: Sendable {
         return MusicServiceRateResult(
             shouldSkip: shouldSkipRaw == "true" || shouldSkipRaw == "1",
             messageStringID: messageStringID?.isEmpty == false ? messageStringID : nil,
-            refreshedCredentials: nil
+            refreshedCredentials: effectiveCredentials != credentials ? effectiveCredentials : nil
         )
     }
 
@@ -516,14 +545,15 @@ struct SonosMusicServiceClient: Sendable {
         logContext: String,
         allowTokenRefresh: Bool
     ) async throws -> MusicServiceBrowseResult {
+        let effectiveCredentials = await credentialCoordinator.effectiveCredentials(for: credentials)
         let headerXML = """
         <ns:credentials>
-            <ns:deviceId>\(escapeXML(credentials.deviceID))</ns:deviceId>
+            <ns:deviceId>\(escapeXML(effectiveCredentials.deviceID))</ns:deviceId>
             <ns:deviceProvider>Sonos</ns:deviceProvider>
             <ns:loginToken>
-                <ns:token>\(escapeXML(credentials.authToken))</ns:token>
-                <ns:key>\(escapeXML(credentials.privateKey))</ns:key>
-                <ns:householdId>\(escapeXML(credentials.householdID))</ns:householdId>
+                <ns:token>\(escapeXML(effectiveCredentials.authToken))</ns:token>
+                <ns:key>\(escapeXML(effectiveCredentials.privateKey))</ns:key>
+                <ns:householdId>\(escapeXML(effectiveCredentials.householdID))</ns:householdId>
             </ns:loginToken>
         </ns:credentials>
         """
@@ -535,7 +565,8 @@ struct SonosMusicServiceClient: Sendable {
             bodyXML: bodyXML
         )
 
-        if response.body.contains("TokenRefreshRequired"), allowTokenRefresh {
+        let isFault = isSOAPFaultResponse(response)
+        if isFault, response.body.contains("TokenRefreshRequired"), allowTokenRefresh {
             let newToken = xmlParser.extractTagValue("authToken", from: response.body)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let newKey = xmlParser.extractTagValue("privateKey", from: response.body)?
@@ -544,17 +575,22 @@ struct SonosMusicServiceClient: Sendable {
                 throw MusicServiceClientError.authenticationRequired
             }
 
-            let updatedCredentials = MusicServiceCredentials(
-                serviceID: credentials.serviceID,
-                householdID: credentials.householdID,
-                deviceID: credentials.deviceID,
+            let candidateCredentials = MusicServiceCredentials(
+                serviceID: effectiveCredentials.serviceID,
+                householdID: effectiveCredentials.householdID,
+                deviceID: effectiveCredentials.deviceID,
                 authToken: newToken,
-                privateKey: newKey.isEmpty ? credentials.privateKey : newKey
+                privateKey: newKey.isEmpty ? effectiveCredentials.privateKey : newKey
+            )
+            // 先串行协调并第一时间落盘持久化，防止并发覆盖或重试网络抖动导致新令牌丢失
+            let persistedCredentials = await credentialCoordinator.commitRefreshedCredentials(
+                candidateCredentials,
+                replacing: effectiveCredentials
             )
 
             let retried = try await executeAuthenticatedMetadataRequest(
                 service: service,
-                credentials: updatedCredentials,
+                credentials: persistedCredentials,
                 action: action,
                 bodyXML: bodyXML,
                 logContext: logContext,
@@ -562,13 +598,11 @@ struct SonosMusicServiceClient: Sendable {
             )
             return MusicServiceBrowseResult(
                 items: retried.items,
-                refreshedCredentials: updatedCredentials
+                refreshedCredentials: persistedCredentials
             )
         }
 
-        if response.body.contains("AuthTokenExpired")
-            || response.body.contains("LoginUnauthorized")
-            || response.body.contains("LoginInvalid") {
+        if isFault, isAuthenticationErrorFault(response.body) {
             throw MusicServiceClientError.authenticationRequired
         }
 
@@ -596,7 +630,7 @@ struct SonosMusicServiceClient: Sendable {
 
         let collector = SMAPIMetadataCollector()
         let items = collector.parse(xml: response.body)
-        return MusicServiceBrowseResult(items: items, refreshedCredentials: nil)
+        return MusicServiceBrowseResult(items: items, refreshedCredentials: effectiveCredentials != credentials ? effectiveCredentials : nil)
     }
 
     private func sendSMAPIRequest(
@@ -920,5 +954,45 @@ private final class SMAPIMetadataCollector: NSObject, XMLParserDelegate {
                 isFavorite: isFavoriteValue
             )
         )
+    }
+}
+
+/// 串行协调多并发请求的音乐服务令牌刷新：
+/// - 防止并发请求各自刷新后按随机完成顺序互相覆盖钥匙串；
+/// - 收到新令牌后第一时间落盘持久化，避免自动重试因网络抖动失败而丢失新令牌。
+private actor CredentialRefreshCoordinator {
+    private let keychainStore: KeychainCredentialStore
+    private var latestByServiceID: [String: MusicServiceCredentials] = [:]
+
+    init(keychainStore: KeychainCredentialStore) {
+        self.keychainStore = keychainStore
+    }
+
+    func seed(_ credentials: MusicServiceCredentials) {
+        latestByServiceID[credentials.serviceID] = credentials
+    }
+
+    func clear(serviceID: String) {
+        latestByServiceID.removeValue(forKey: serviceID)
+    }
+
+    func effectiveCredentials(for incoming: MusicServiceCredentials) -> MusicServiceCredentials {
+        if let existing = latestByServiceID[incoming.serviceID] {
+            return existing
+        }
+        latestByServiceID[incoming.serviceID] = incoming
+        return incoming
+    }
+
+    func commitRefreshedCredentials(
+        _ candidate: MusicServiceCredentials,
+        replacing used: MusicServiceCredentials
+    ) -> MusicServiceCredentials {
+        if let existing = latestByServiceID[used.serviceID], existing != used {
+            return existing
+        }
+        latestByServiceID[candidate.serviceID] = candidate
+        try? keychainStore.saveCredentials(candidate)
+        return candidate
     }
 }
