@@ -114,14 +114,77 @@ struct MainNavigationView: View {
             }
     }
 
+    private var netEaseAccountAccessibilityLabel: String {
+        netEaseStore.webAccountStore.account.map { String(localized: "网易云账号：\($0.nickname)") }
+            ?? String(localized: "登录网易云账号")
+    }
+
+    #if os(macOS)
+    private var macSidebarAccountTitle: String {
+        if let nickname = netEaseStore.webAccountStore.account?.nickname, !nickname.isEmpty {
+            return nickname
+        }
+        return netEaseStore.webAccountStore.isSignedIn
+            ? String(localized: "已登录网易云")
+            : String(localized: "登录网易云账号")
+    }
+
+    private var macSidebarAccountBar: some View {
+        @Bindable var webAccountStore = netEaseStore.webAccountStore
+        return Button {
+            webAccountStore.isShowingLoginSheet = true
+        } label: {
+            HStack(spacing: 12) {
+                if let avatarURL = webAccountStore.account?.avatarURL {
+                    ArtworkView(
+                        url: avatarURL,
+                        cornerRadius: 16,
+                        maxPixelSize: 128,
+                        isCircular: true,
+                        placeholderSymbol: "person.fill"
+                    )
+                    .id(avatarURL)
+                    .frame(width: 32, height: 32)
+                } else {
+                    Image(
+                        systemName: webAccountStore.isSignedIn
+                            ? "person.crop.circle.badge.checkmark"
+                            : "person.crop.circle"
+                    )
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
+                }
+
+                Text(macSidebarAccountTitle)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+//            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.accessoryBar)
+        .controlSize(.small)
+        .accessibilityLabel(netEaseAccountAccessibilityLabel)
+        .help(
+            webAccountStore.account.map { String(localized: "网易云账号：\($0.nickname)") }
+                ?? String(localized: "扫码登录网易云账号")
+        )
+        .popover(isPresented: $webAccountStore.isShowingLoginSheet, arrowEdge: .trailing) {
+            NetEaseQRLoginSheet(webAccountStore: netEaseStore.webAccountStore)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+    }
+    #else
     private func netEaseAccountButtonContent(action: @escaping () -> Void) -> some View {
-        #if os(macOS)
-        let buttonSize: CGFloat = 36
-        let symbolFontSize: CGFloat = 16
-        #else
         let buttonSize: CGFloat = 44
         let symbolFontSize: CGFloat = 18
-        #endif
         let avatarPadding: CGFloat = 3
         let avatarSize = buttonSize - avatarPadding * 2
 
@@ -156,27 +219,6 @@ struct MainNavigationView: View {
         .buttonStyle(.plain)
     }
 
-    private var netEaseAccountAccessibilityLabel: String {
-        netEaseStore.webAccountStore.account.map { String(localized: "网易云账号：\($0.nickname)") }
-            ?? String(localized: "登录网易云账号")
-    }
-
-    #if os(macOS)
-    private var netEaseAccountToolbarButton: some View {
-        @Bindable var webAccountStore = netEaseStore.webAccountStore
-        return netEaseAccountButtonContent {
-            webAccountStore.isShowingLoginSheet = true
-        }
-        .accessibilityLabel(netEaseAccountAccessibilityLabel)
-        .help(
-            webAccountStore.account.map { String(localized: "网易云账号：\($0.nickname)") }
-                ?? String(localized: "扫码登录网易云账号")
-        )
-        .popover(isPresented: $webAccountStore.isShowingLoginSheet, arrowEdge: .bottom) {
-            NetEaseQRLoginSheet(webAccountStore: netEaseStore.webAccountStore)
-        }
-    }
-    #else
     private var usesCompactAccountSheet: Bool {
         horizontalSizeClass == .compact || selectedTab == .search
     }
@@ -287,6 +329,9 @@ struct MainNavigationView: View {
                 }
             }
             .listStyle(.sidebar)
+            .safeAreaBar(edge: .bottom) {
+                macSidebarAccountBar
+            }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
         } detail: {
             NavigationStack(path: $navigationPath) {
@@ -302,12 +347,6 @@ struct MainNavigationView: View {
                                 macMiniPlayerBar
                             }
                     }
-            }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    netEaseAccountToolbarButton
-                }
-                .sharedBackgroundVisibility(.hidden)
             }
             .frame(minWidth: 808)
             .navigationSplitViewColumnWidth(min: 808, ideal: 840)
