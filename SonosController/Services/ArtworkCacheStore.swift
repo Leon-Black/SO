@@ -95,7 +95,7 @@ final class ArtworkCacheStore: Sendable {
 
         guard let sourceImage,
               !Task.isCancelled,
-              let extracted = Self.extractBottomFeatureColor(from: sourceImage) else {
+              let extracted = Self.extractAverageColor(from: sourceImage) else {
             return nil
         }
 
@@ -387,7 +387,7 @@ final class ArtworkCacheStore: Sendable {
     }
 
     /// 对整张封面进行平均采样，并限制过高亮度以保证白色标题清晰可读。
-    private static func extractBottomFeatureColor(from image: CGImage) -> ArtworkFeatureColor? {
+    private static func extractAverageColor(from image: CGImage) -> ArtworkFeatureColor? {
         let width = image.width
         let height = image.height
         guard width > 0, height > 0 else { return nil }

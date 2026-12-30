@@ -236,8 +236,8 @@ struct HomeView: View {
                             onOpen: onOpenItem,
                             onPlay: onPlayItem,
                             onEnqueue: onEnqueueItem,
-                            onUnlike: netEaseStore.collectedSectionKind(for: item) != nil ? onUnlikeItem : nil,
-                            isPinned: netEaseStore.isPinned(item),
+                            onUnlike: netEaseStore.collectedSectionKind(for: resolvedItem) != nil ? onUnlikeItem : nil,
+                            isPinned: netEaseStore.isPinned(resolvedItem),
                             onTogglePin: { netEaseStore.togglePinned($0) }
                         )
                         .frame(width: carouselCardWidth)

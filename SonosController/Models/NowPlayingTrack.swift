@@ -34,6 +34,23 @@ struct NowPlayingTrack: Equatable, Sendable {
         "\(title)|\(artist)|\(Int(durationSeconds.rounded()))|\(resourceURI)"
     }
 
+    func asMusicServiceItem(id: String) -> MusicServiceItem {
+        MusicServiceItem(
+            id: id,
+            title: title,
+            subtitle: artist,
+            artist: artist,
+            album: album,
+            artworkURL: artworkURL,
+            itemType: "track",
+            isContainer: false,
+            canPlay: true,
+            canEnumerate: false,
+            durationSeconds: durationSeconds,
+            mimeType: ""
+        )
+    }
+
     static func formatTime(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         let total = Int(seconds)
@@ -51,13 +68,6 @@ struct NowPlayingTrack: Equatable, Sendable {
         guard duration.isFinite, duration > 0 else { return "-0:00" }
         let clampedElapsed = elapsed.isFinite ? max(0, min(elapsed, duration)) : 0
         let remaining = max(0, duration - clampedElapsed)
-        let total = Int(remaining.rounded(.down))
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let seconds = total % 60
-        if hours > 0 {
-            return String(format: "-%d:%02d:%02d", hours, minutes, seconds)
-        }
-        return String(format: "-%d:%02d", minutes, seconds)
+        return "-\(formatTime(remaining.rounded(.down)))"
     }
 }

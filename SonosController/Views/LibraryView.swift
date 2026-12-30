@@ -7,6 +7,7 @@ struct LibraryView: View {
     let onPlayItem: (MusicServiceItem) -> Void
     var onEnqueueItem: ((MusicServiceItem) -> Void)? = nil
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
+    var onOpenSettings: (() -> Void)? = nil
 
     @AppStorage("librarySectionDisplayMode")
     private var displayMode: MediaSectionDisplayMode = .grid
@@ -45,6 +46,20 @@ struct LibraryView: View {
             onEnqueueItem: onEnqueueItem,
             onUnlikeItem: onUnlikeItem
         )
+        #if os(iOS)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                MediaDisplayModeSwitch(displayMode: $displayMode)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            if let onOpenSettings {
+                ToolbarItem(placement: .topBarTrailing) {
+                    IOSAccountToolbarButton(netEaseStore: netEaseStore, action: onOpenSettings)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+        }
+        #endif
     }
 }
 

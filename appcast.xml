@@ -3,6 +3,23 @@
     <channel>
         <title>SO!</title>
         <item>
+            <title>1.6.0</title>
+            <pubDate>Wed, 30 Dec 2026 18:46:00 +0800</pubDate>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>1.6.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>1.6.0（2026-12-30）</h3>
+<ul>
+<li>新增：macOS 端新增独立原生设置窗口（账号、音箱、播放），iOS 端新增原生设置页，集中管理音乐服务授权与扩展功能账号。</li>
+<li>新增：支持在设置中调节音箱低频、高频均衡器与响度，控制状态指示灯、锁定机身触控按键以及开启曲目交叉淡入淡出。</li>
+<li>新增：支持在设置中查看并切换网易云音乐流媒体高品质音频偏好。</li>
+<li>新增：正在播放页与待播队列新增「喜爱歌曲」与「添加到自建歌单」快捷操作；播放器与快捷键（⌥⌘↓）新增静音切换。</li>
+<li>优化：统一双端账号与设置入口，优化歌词翻译按钮状态、长歌单切歌队列处理、骨架屏过渡与动态背景渲染。</li>
+<li>修复：修复音乐服务令牌刷新异常与登录态切换时偶发认证失效的问题，以及多层歌单展开时的容错处理。</li>
+</ul>]]></description>
+            <enclosure url="https://github.com/Leon-Black/SO/releases/download/v1.6.0/SO-v1.6.0.zip" length="5540666" type="application/octet-stream" sparkle:edSignature="54VZmX+IJBCbwNvDzBaXbj17/J+PvKkCcVij96Sji9EgoxLYy/v4H6u829wFD7+bsBcOp4IQJL9IlP2GK8z4CA=="/>
+        </item>
+        <item>
             <title>1.5.3</title>
             <pubDate>Tue, 29 Dec 2026 15:10:00 +0800</pubDate>
             <sparkle:version>5</sparkle:version>

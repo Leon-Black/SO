@@ -6,7 +6,6 @@ struct MediaCollectionHeaderView: View {
     let description: String
     let artworkURL: URL?
     let isArtistStyle: Bool
-    var usesFlowingGradientCover: Bool = false
     let canPlay: Bool
     let canEnqueue: Bool
     let onPlay: () -> Void
@@ -24,7 +23,6 @@ struct MediaCollectionHeaderView: View {
     @State private var enqueueState: EnqueueVisualState = .idle
     @State private var enqueueTask: Task<Void, Never>?
     @State private var resetEnqueueStateTask: Task<Void, Never>?
-    @State private var isCoverVisible = true
 
     @Environment(\.colorScheme) private var colorScheme
     #if os(iOS)
@@ -84,11 +82,7 @@ struct MediaCollectionHeaderView: View {
                 )
             }
         }
-        .onAppear {
-            isCoverVisible = true
-        }
         .onDisappear {
-            isCoverVisible = false
             enqueueTask?.cancel()
             enqueueTask = nil
             resetEnqueueStateTask?.cancel()
@@ -96,30 +90,15 @@ struct MediaCollectionHeaderView: View {
         }
     }
 
-    private var showsFlowingCover: Bool {
-        usesFlowingGradientCover
-    }
-
     private var coverView: some View {
-        Group {
-            if showsFlowingCover {
-                FlowingGradientArtworkView(isPaused: !isCoverVisible, renderDimension: 128)
-                    .clipShape(.rect(cornerRadius: 16))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16)
-                            .strokeBorder(.quaternary, lineWidth: 1)
-                    }
-            } else {
-                ArtworkView(
-                    url: artworkURL,
-                    cornerRadius: 16,
-                    maxPixelSize: 600,
-                    aspectRatio: 1,
-                    isCircular: isArtistStyle,
-                    placeholderSymbol: placeholderSymbol
-                )
-            }
-        }
+        ArtworkView(
+            url: artworkURL,
+            cornerRadius: 16,
+            maxPixelSize: 600,
+            aspectRatio: 1,
+            isCircular: isArtistStyle,
+            placeholderSymbol: placeholderSymbol
+        )
         .frame(width: coverSize, height: coverSize)
         .shadow(
             color: .black.opacity(colorScheme == .dark ? 0.2 : 0.12),
@@ -128,18 +107,7 @@ struct MediaCollectionHeaderView: View {
             y: 8
         )
         .background {
-            if showsFlowingCover {
-                FlowingGradientArtworkView(isPaused: !isCoverVisible, renderDimension: 64)
-                    .clipShape(.rect(cornerRadius: 16))
-                    .frame(width: coverSize, height: coverSize)
-                    .scaleEffect(0.92)
-                    .offset(y: 16)
-                    .saturation(colorScheme == .dark ? 1.25 : 1.35)
-                    .blur(radius: colorScheme == .dark ? 30 : 28)
-                    .opacity(colorScheme == .dark ? 0.4 : 0.55)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            } else if artworkURL != nil {
+            if artworkURL != nil {
                 ArtworkView(
                     url: artworkURL,
                     cornerRadius: 16,

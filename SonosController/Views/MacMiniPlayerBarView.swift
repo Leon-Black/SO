@@ -266,7 +266,7 @@ private struct MacVolumePopoverButton: View {
                 Label(muteButtonTitle, systemImage: volumeIconName)
                     .labelStyle(.iconOnly)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(store.volume < 1 ? Color.secondary : Color.primary)
+                    .foregroundStyle((store.isMuted || store.volume < 1) ? Color.secondary : Color.primary)
                     .frame(width: 28, height: 28)
                     .contentShape(.rect(cornerRadius: 8))
             }
@@ -278,15 +278,18 @@ private struct MacVolumePopoverButton: View {
     }
 
     private var muteButtonTitle: String {
-        store.volume < 1 ? String(localized: "取消静音") : String(localized: "静音")
+        store.isMuted ? String(localized: "取消静音") : String(localized: "静音")
     }
 
     private var muteHelpText: String {
-        store.volume < 1 ? String(localized: "静音：开（⌥⌘↓）") : String(localized: "静音：关（⌥⌘↓）")
+        store.isMuted ? String(localized: "静音：开（⌥⌘↓）") : String(localized: "静音：关（⌥⌘↓）")
     }
 
     private var volumeIconName: String {
-        switch store.volume {
+        if store.isMuted {
+            return "speaker.slash.fill"
+        }
+        return switch store.volume {
         case ..<1:
             "speaker.slash.fill"
         case ..<35:

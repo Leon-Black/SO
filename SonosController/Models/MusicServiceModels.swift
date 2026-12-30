@@ -9,8 +9,11 @@ struct MusicServiceDescriptor: Hashable, Codable, Sendable {
     var stringsURI: String? = nil
     var manifestURI: String? = nil
 
+    /// Sonos 体系内网易云音乐对应的默认服务编号，仅在服务端返回非数字编号时作为兜底。
+    static let defaultNetEaseServiceID = 165
+
     var numericServiceID: Int {
-        Int(id) ?? 165
+        Int(id) ?? Self.defaultNetEaseServiceID
     }
 
     /// Sonos 内部用于标识音乐服务账号的类型编号（serviceID * 256 + 7）。
@@ -398,4 +401,60 @@ struct MusicServiceBreadcrumb: Identifiable, Hashable, Codable, Sendable {
 struct MusicServicePlaybackAccount: Hashable, Sendable {
     let serialNumber: String
     let accountDescriptor: String
+}
+
+struct MusicServiceHTTPHeader: Hashable, Sendable {
+    let name: String
+    let value: String
+}
+
+struct MusicServiceRelatedAction: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let actionType: String
+    let httpURL: String?
+    let httpMethod: String
+    let httpHeaders: [MusicServiceHTTPHeader]
+    let refreshOnSuccess: Bool
+
+    var isQualitySwitchAction: Bool {
+        let combined = "\(id) \(title) \(httpURL ?? "")".lowercased()
+        let keywords = ["quality", "音质", "品质", "bitrate"]
+        return keywords.contains(where: { combined.contains($0) })
+    }
+}
+
+enum NetEaseStreamQuality: String, CaseIterable, Identifiable, Sendable {
+    case standard
+    case high
+
+    var id: String { rawValue }
+
+    var displayTitle: String {
+        switch self {
+        case .standard: String(localized: "标准品质")
+        case .high: String(localized: "高品质")
+        }
+    }
+
+    static func infer(from action: MusicServiceRelatedAction) -> NetEaseStreamQuality? {
+        let normalizedTitle = action.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if normalizedTitle.contains("super")
+            || normalizedTitle.contains("high")
+            || normalizedTitle.contains("高")
+            || normalizedTitle.contains("无损")
+            || normalizedTitle.contains("lossless")
+            || normalizedTitle.contains("hq") {
+            return .high
+        }
+        if normalizedTitle.contains("standard")
+            || normalizedTitle.contains("normal")
+            || normalizedTitle.contains("low")
+            || normalizedTitle.contains("标准")
+            || normalizedTitle.contains("低")
+            || normalizedTitle.contains("流畅") {
+            return .standard
+        }
+        return nil
+    }
 }

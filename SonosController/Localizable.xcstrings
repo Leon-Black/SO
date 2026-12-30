@@ -147,6 +147,23 @@
         }
       }
     },
+    "settings.tab.playback" : {
+      "comment" : "设置窗口顶部第三个标签页标题：播放",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放"
+          }
+        }
+      }
+    },
     "SO! %@ 已准备好安装，当前版本为 %@。" : {
       "comment" : "第一个占位符为新版本号，第二个为当前版本号；用于后台已下载新版本等待安装时的正文。",
       "localizations" : {
@@ -177,6 +194,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SO! %1$@ 已发布，当前版本为 %2$@。"
+          }
+        }
+      }
+    },
+    "Sonos 音乐服务" : {
+      "comment" : "设置页 Sonos 音乐服务授权分组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonos Music Service"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonos 音乐服务"
           }
         }
       }
@@ -422,6 +456,41 @@
         }
       }
     },
+    "会话有效" : {
+      "comment" : "网易云直连账号会话有效状态",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session Active"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话有效"
+          }
+        }
+      }
+    },
+    "低频" : {
+      "comment" : "音箱均衡器低频滑块标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bass"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低频"
+          }
+        }
+      }
+    },
     "作曲家" : {
       "localizations" : {
         "en" : {
@@ -486,6 +555,23 @@
         }
       }
     },
+    "关于" : {
+      "comment" : "手机端设置页关于分组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关于"
+          }
+        }
+      }
+    },
     "关于 SO!" : {
       "comment" : "打开系统关于窗口；产品名 SO! 不翻译。",
       "localizations" : {
@@ -499,40 +585,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关于 SO!"
-          }
-        }
-      }
-    },
-    "关联后即可直接浏览网易云音乐个人歌单与每日推荐，并一键推送给 Sonos 音箱播放。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link your account to browse NetEase Cloud Music playlists and daily recommendations, and play them directly on your Sonos speaker."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关联后即可直接浏览网易云音乐个人歌单与每日推荐，并一键推送给 Sonos 音箱播放。"
-          }
-        }
-      }
-    },
-    "关联网易云音乐" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link NetEase Cloud Music"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关联网易云音乐"
           }
         }
       }
@@ -579,23 +631,6 @@
         }
       }
     },
-    "内容面板" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Content Panel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "内容面板"
-          }
-        }
-      }
-    },
     "分类" : {
       "localizations" : {
         "en" : {
@@ -624,6 +659,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分组「%@」的更多操作"
+          }
+        }
+      }
+    },
+    "切换到歌词面板以使用翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Lyrics to Toggle Translation"
           }
         }
       }
@@ -688,6 +733,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "切换账号"
+          }
+        }
+      }
+    },
+    "切换音质" : {
+      "comment" : "触发切换网易云音质的按钮",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Quality"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换音质"
           }
         }
       }
@@ -768,23 +830,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "刷新二维码"
-          }
-        }
-      }
-    },
-    "刷新当前目录" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Refresh Folder"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "刷新当前目录"
           }
         }
       }
@@ -975,6 +1020,23 @@
         }
       }
     },
+    "响度" : {
+      "comment" : "音箱响度补偿开关标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loudness"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "响度"
+          }
+        }
+      }
+    },
     "喜爱" : {
       "localizations" : {
         "en" : {
@@ -1071,19 +1133,19 @@
         }
       }
     },
-    "在官方 Sonos 应用中添加的“我的 Sonos”歌单、专辑或电台会显示在这里。" : {
-      "extractionState" : "stale",
+    "在低音量下自动增强低频与高频" : {
+      "comment" : "均衡器响度开关副标题说明",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Playlists, albums, and radio stations added to My Sonos in the official Sonos app will appear here."
+            "value" : "Boosts bass and treble at low volumes"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在官方 Sonos 应用中添加的“我的 Sonos”歌单、专辑或电台会显示在这里。"
+            "value" : "在低音量下自动增强低频与高频"
           }
         }
       }
@@ -1120,19 +1182,19 @@
         }
       }
     },
-    "在音箱上播放" : {
-      "extractionState" : "stale",
+    "均衡器" : {
+      "comment" : "设置页音箱均衡器分组标题",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Play on Speaker"
+            "value" : "EQ"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在音箱上播放"
+            "value" : "均衡器"
           }
         }
       }
@@ -1188,23 +1250,6 @@
         }
       }
     },
-    "完成" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "完成"
-          }
-        }
-      }
-    },
     "将「%@」加入播放队列" : {
       "localizations" : {
         "en" : {
@@ -1253,23 +1298,6 @@
         }
       }
     },
-    "尚未关联网易云音乐" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NetEase Cloud Music Not Linked"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "尚未关联网易云音乐"
-          }
-        }
-      }
-    },
     "尚未登录网易云音乐" : {
       "localizations" : {
         "en" : {
@@ -1298,23 +1326,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "展开侧边栏"
-          }
-        }
-      }
-    },
-    "已保存在系统钥匙串" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saved in Keychain"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已保存在系统钥匙串"
           }
         }
       }
@@ -1483,6 +1494,23 @@
         }
       }
     },
+    "已授权" : {
+      "comment" : "Sonos 音乐服务已授权状态",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authorized"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已授权"
+          }
+        }
+      }
+    },
     "已播放" : {
       "localizations" : {
         "en" : {
@@ -1532,8 +1560,33 @@
         }
       }
     },
+    "已登录" : {
+      "comment" : "账号已登录状态",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signed In"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已登录"
+          }
+        }
+      }
+    },
     "已登录网易云" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signed in to NetEase"
+          }
+        }
+      }
     },
     "已确认扫码，正在获取账号资料…" : {
       "localizations" : {
@@ -1611,6 +1664,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已隐藏的项目"
+          }
+        }
+      }
+    },
+    "应用名称" : {
+      "comment" : "关于页应用名称标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用名称"
           }
         }
       }
@@ -1714,6 +1784,23 @@
         }
       }
     },
+    "当前无法获取网易云音质切换指令。" : {
+      "comment" : "切换音质时缺少动作指令的提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to retrieve the NetEase quality switch action."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前无法获取网易云音质切换指令。"
+          }
+        }
+      }
+    },
     "当前曲目未在歌词库中匹配到内容" : {
       "localizations" : {
         "en" : {
@@ -1756,6 +1843,23 @@
         }
       }
     },
+    "当前状态" : {
+      "comment" : "服务端返回非标准音质标题时的状态标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current Status"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前状态"
+          }
+        }
+      }
+    },
     "当前目录下没有可显示的歌单或曲目。" : {
       "localizations" : {
         "en" : {
@@ -1772,19 +1876,36 @@
         }
       }
     },
-    "当前队列" : {
-      "extractionState" : "stale",
+    "当前网易云服务未返回音质切换选项。" : {
+      "comment" : "服务端未返回音质切换动作时的提示",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Up Next"
+            "value" : "The NetEase service did not return a quality switch option."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前队列"
+            "value" : "当前网易云服务未返回音质切换选项。"
+          }
+        }
+      }
+    },
+    "当前音箱" : {
+      "comment" : "设置页单台音箱显示标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current Speaker"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前音箱"
           }
         }
       }
@@ -1815,23 +1936,6 @@
         }
       }
     },
-    "当前音箱没有可显示的本地待播曲目。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "There are no queued tracks on the current speaker."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当前音箱没有可显示的本地待播曲目。"
-          }
-        }
-      }
-    },
     "待播" : {
       "localizations" : {
         "en" : {
@@ -1844,23 +1948,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "待播"
-          }
-        }
-      }
-    },
-    "待播列表为空" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Queue Is Empty"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "待播列表为空"
           }
         }
       }
@@ -2057,6 +2144,40 @@
         }
       }
     },
+    "打开设置" : {
+      "comment" : "桌面端侧边栏头像按钮悬停提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开设置"
+          }
+        }
+      }
+    },
+    "扩展功能授权" : {
+      "comment" : "设置页网易云直连账号分组标题，用于与上方的 Sonos 音乐服务授权区分",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extended Features"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扩展功能授权"
+          }
+        }
+      }
+    },
     "扫描局域网音箱" : {
       "localizations" : {
         "en" : {
@@ -2090,6 +2211,7 @@
       }
     },
     "扫码登录网易云账号" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2313,6 +2435,23 @@
         }
       }
     },
+    "播放体验" : {
+      "comment" : "设置页播放体验分组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放体验"
+          }
+        }
+      }
+    },
     "播放全部" : {
       "localizations" : {
         "en" : {
@@ -2325,23 +2464,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "播放全部"
-          }
-        }
-      }
-    },
-    "播放列表为空" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playlist Is Empty"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "播放列表为空"
           }
         }
       }
@@ -2416,40 +2538,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "操作失败"
-          }
-        }
-      }
-    },
-    "收藏夹" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Favorites"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收藏夹"
-          }
-        }
-      }
-    },
-    "收藏夹为空" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Favorites"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收藏夹为空"
           }
         }
       }
@@ -2605,23 +2693,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取收藏夹：%@"
-          }
-        }
-      }
-    },
-    "无法读取曲目" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unable to Load Tracks"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法读取曲目"
           }
         }
       }
@@ -2851,29 +2922,15 @@
         }
       }
     },
+    "暂无自建歌单" : {
+
+    },
     "暂无资料库内容" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Library Content"
-          }
-        }
-      }
-    },
-    "暂无音乐库内容" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Library Is Empty"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂无音乐库内容"
           }
         }
       }
@@ -2895,6 +2952,23 @@
         }
       }
     },
+    "暂未找到可用于查询音质的网易云曲目，请先浏览或播放任意网易云歌曲后再试。" : {
+      "comment" : "缺少探测曲目编号时的错误提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No NetEase track found to check quality settings. Browse or play a NetEase song and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂未找到可用于查询音质的网易云曲目，请先浏览或播放任意网易云歌曲后再试。"
+          }
+        }
+      }
+    },
     "暂未找到歌词" : {
       "localizations" : {
         "en" : {
@@ -2907,6 +2981,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暂未找到歌词"
+          }
+        }
+      }
+    },
+    "暂未获取到音质切换选项" : {
+      "comment" : "未能从扩展信息获取音质动作时的提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quality switch option unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂未获取到音质切换选项"
+          }
+        }
+      }
+    },
+    "曲目交叉淡入淡出" : {
+      "comment" : "曲目交叉淡入淡出开关标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crossfade"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "曲目交叉淡入淡出"
           }
         }
       }
@@ -2989,6 +3097,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "有新版本可用"
+          }
+        }
+      }
+    },
+    "服务状态" : {
+      "comment" : "Sonos 音乐服务授权状态标签",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service Status"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务状态"
+          }
+        }
+      }
+    },
+    "未发现音箱" : {
+      "comment" : "局域网未发现音箱时的占位文案",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Speakers Found"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未发现音箱"
           }
         }
       }
@@ -3085,6 +3228,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未找到对应的专辑信息"
+          }
+        }
+      }
+    },
+    "未授权" : {
+      "comment" : "Sonos 音乐服务未授权状态",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Authorized"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未授权"
+          }
+        }
+      }
+    },
+    "未登录" : {
+      "comment" : "账号未登录状态",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Signed In"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未登录"
           }
         }
       }
@@ -3275,6 +3454,23 @@
         }
       }
     },
+    "标准品质" : {
+      "comment" : "网易云流媒体音质档位：标准品质",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard Quality"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标准品质"
+          }
+        }
+      }
+    },
     "检查更新…" : {
       "comment" : "macOS 应用菜单中位于“关于”下方的手动检查更新入口。",
       "localizations" : {
@@ -3288,23 +3484,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "检查更新…"
-          }
-        }
-      }
-    },
-    "检查登录状态" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check Sign-In Status"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "检查登录状态"
           }
         }
       }
@@ -3463,6 +3642,24 @@
         }
       }
     },
+    "正在切换音质…" : {
+      "comment" : "切换网易云音质时的加载文案",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switching quality…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在切换音质…"
+          }
+        }
+      }
+    },
     "正在加入播放队列" : {
       "localizations" : {
         "en" : {
@@ -3521,23 +3718,6 @@
         }
       }
     },
-    "正在加载网易云目录" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading NetEase Cloud Music folder"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在加载网易云目录"
-          }
-        }
-      }
-    },
     "正在加载资料库…" : {
       "localizations" : {
         "en" : {
@@ -3550,23 +3730,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在加载资料库…"
-          }
-        }
-      }
-    },
-    "正在加载音乐库…" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading Library…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在加载音乐库…"
           }
         }
       }
@@ -3741,19 +3904,19 @@
         }
       }
     },
-    "正在检查登录状态…" : {
-      "extractionState" : "stale",
+    "正在校验会话…" : {
+      "comment" : "网易云直连账号校验中提示",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Checking sign-in status..."
+            "value" : "Verifying Session…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在检查登录状态…"
+            "value" : "正在校验会话…"
           }
         }
       }
@@ -3790,23 +3953,6 @@
         }
       }
     },
-    "正在缓冲..." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buffering…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在缓冲..."
-          }
-        }
-      }
-    },
     "正在缓冲…" : {
       "localizations" : {
         "en" : {
@@ -3817,19 +3963,19 @@
         }
       }
     },
-    "正在读取曲目" : {
-      "extractionState" : "stale",
+    "正在读取当前音质设置…" : {
+      "comment" : "读取网易云音质设置时的加载文案",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading tracks"
+            "value" : "Loading current quality…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在读取曲目"
+            "value" : "正在读取当前音质设置…"
           }
         }
       }
@@ -3862,6 +4008,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有“%@”的结果"
+          }
+        }
+      }
+    },
+    "流媒体音质" : {
+      "comment" : "设置页网易云流媒体音质分组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming Quality"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "流媒体音质"
           }
         }
       }
@@ -3994,6 +4157,76 @@
         }
       }
     },
+    "版本" : {
+      "comment" : "关于页版本号标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本"
+          }
+        }
+      }
+    },
+    "状态指示灯" : {
+      "comment" : "音箱白色状态指示灯开关标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status Light"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状态指示灯"
+          }
+        }
+      }
+    },
+    "独立于 Sonos 音乐服务。登录后可在应用内向歌单添加或移除歌曲，并同步收藏的专辑；不登录不影响正常浏览与播放。" : {
+      "comment" : "设置页扩展功能授权分组底部说明，阐明独立性、作用与可选性",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Independent from Sonos Music Service. Sign in to add or remove playlist songs and sync collected albums in the app. Browsing and playback work without signing in."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "独立于 Sonos 音乐服务。登录后可在应用内向歌单添加或移除歌曲，并同步收藏的专辑；不登录不影响正常浏览与播放。"
+          }
+        }
+      }
+    },
+    "用于同步收藏专辑以及向歌单添加或移除歌曲。" : {
+      "comment" : "设置页网易云直连账号说明",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used to sync collected albums and add or remove songs in playlists."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于同步收藏专辑以及向歌单添加或移除歌曲。"
+          }
+        }
+      }
+    },
     "用户" : {
       "localizations" : {
         "en" : {
@@ -4010,23 +4243,6 @@
         }
       }
     },
-    "用户编号：%@" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "User ID: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用户编号：%@"
-          }
-        }
-      }
-    },
     "电台" : {
       "localizations" : {
         "en" : {
@@ -4039,6 +4255,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "电台"
+          }
+        }
+      }
+    },
+    "登录" : {
+      "comment" : "设置页扩展功能授权的登录操作按钮",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录"
           }
         }
       }
@@ -4123,19 +4356,20 @@
         }
       }
     },
-    "登录状态有效" : {
+    "登录状态" : {
+      "comment" : "账号登录状态标签",
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Session Active"
+            "value" : "Sign-In Status"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "登录状态有效"
+            "value" : "登录状态"
           }
         }
       }
@@ -4184,6 +4418,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "登录网易云音乐"
+          }
+        }
+      }
+    },
+    "登录音乐服务账号，管理歌单与喜爱的专辑。" : {
+      "comment" : "设置页扩展功能授权分组底部说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to your music service account to manage playlists and favorite albums."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录音乐服务账号，管理歌单与喜爱的专辑。"
+          }
+        }
+      }
+    },
+    "目标音箱" : {
+      "comment" : "设置页多台音箱选择器标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speaker"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目标音箱"
+          }
+        }
+      }
+    },
+    "硬件控制" : {
+      "comment" : "设置页音箱硬件控制分组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hardware Controls"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "硬件控制"
           }
         }
       }
@@ -4375,23 +4660,6 @@
         }
       }
     },
-    "管理并恢复已隐藏的探索分组与项目" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manage and restore hidden Explore sections and items"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "管理并恢复已隐藏的探索分组与项目"
-          }
-        }
-      }
-    },
     "精选推荐" : {
       "localizations" : {
         "en" : {
@@ -4440,23 +4708,6 @@
         }
       }
     },
-    "网易云" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NetEase"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "网易云"
-          }
-        }
-      }
-    },
     "网易云用户" : {
       "localizations" : {
         "en" : {
@@ -4489,24 +4740,8 @@
         }
       }
     },
-    "网易云账号" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NetEase Account"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "网易云账号"
-          }
-        }
-      }
-    },
     "网易云账号：%@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4602,6 +4837,41 @@
         }
       }
     },
+    "网易云音乐账号" : {
+      "comment" : "设置页网易云直连账号分组标题",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NetEase Cloud Music Account"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网易云音乐账号"
+          }
+        }
+      }
+    },
+    "网易云音质" : {
+      "comment" : "网易云流媒体音质选择器标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NetEase Quality"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网易云音质"
+          }
+        }
+      }
+    },
     "网格" : {
       "localizations" : {
         "en" : {
@@ -4683,19 +4953,36 @@
         }
       }
     },
-    "解除网易云关联" : {
-      "extractionState" : "stale",
+    "设置" : {
+      "comment" : "设置页面标题与无障碍标签",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disconnect NetEase Cloud Music"
+            "value" : "Settings"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "解除网易云关联"
+            "value" : "设置"
+          }
+        }
+      }
+    },
+    "设置（%@）" : {
+      "comment" : "导航栏头像按钮无障碍标签，参数为用户昵称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置（%@）"
           }
         }
       }
@@ -4784,23 +5071,6 @@
         }
       }
     },
-    "请在刚打开的网易云音乐官方授权页面中点击“获取二维码”，使用手机网易云音乐扫码确认，确认后本应用会自动同步歌单。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click “Get QR Code” on the official NetEase Cloud Music page that just opened and scan it with the NetEase Cloud Music mobile app. Playlists will sync automatically once confirmed."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请在刚打开的网易云音乐官方授权页面中点击“获取二维码”，使用手机网易云音乐扫码确认，确认后本应用会自动同步歌单。"
-          }
-        }
-      }
-    },
     "请在刚打开的网易云音乐官方授权页面中选择一键授权或扫码确认，确认后返回本应用即可自动同步内容。" : {
       "localizations" : {
         "en" : {
@@ -4813,23 +5083,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请在刚打开的网易云音乐官方授权页面中选择一键授权或扫码确认，确认后返回本应用即可自动同步内容。"
-          }
-        }
-      }
-    },
-    "请在刚打开的网易云音乐官方授权页面中选择一键授权或扫码确认，确认后返回本应用即可自动同步歌单。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirm authorization via one-tap sign-in or QR code on the official NetEase Cloud Music page that just opened, then return to this app to sync your playlists automatically."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请在刚打开的网易云音乐官方授权页面中选择一键授权或扫码确认，确认后返回本应用即可自动同步歌单。"
           }
         }
       }
@@ -5044,23 +5297,6 @@
         }
       }
     },
-    "返回上一级" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "返回上一级"
-          }
-        }
-      }
-    },
     "返回当前账号" : {
       "localizations" : {
         "en" : {
@@ -5073,40 +5309,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返回当前账号"
-          }
-        }
-      }
-    },
-    "返回根目录" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back to Root"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "返回根目录"
-          }
-        }
-      }
-    },
-    "这个播放列表中没有可显示的曲目。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "There are no tracks to display in this playlist."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这个播放列表中没有可显示的曲目。"
           }
         }
       }
@@ -5127,6 +5329,125 @@
         }
       }
     },
+    "用于管理歌单与喜爱的专辑。" : {
+      "comment" : "设置页扩展功能授权已登录时的底部说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used for managing playlists and favorite albums."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于管理歌单与喜爱的专辑。"
+          }
+        }
+      }
+    },
+    "用于通过 Sonos 内置音乐服务浏览音乐并直接在音箱上播放。" : {
+      "comment" : "设置页 Sonos 音乐服务已授权时的底部说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used for browsing music through Sonos and playing directly on your speakers."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于通过 Sonos 内置音乐服务浏览音乐并直接在音箱上播放。"
+          }
+        }
+      }
+    },
+    "连接" : {
+      "comment" : "设置页 Sonos 音乐服务未授权时的连接操作按钮",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接"
+          }
+        }
+      }
+    },
+    "连接 Sonos 内置音乐服务，浏览音乐并直接在音箱上播放。" : {
+      "comment" : "设置页 Sonos 音乐服务分组底部说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect Sonos music services to browse music and play directly on your speakers."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接 Sonos 内置音乐服务，浏览音乐并直接在音箱上播放。"
+          }
+        }
+      }
+    },
+    "退出 Sonos 音乐服务授权？" : {
+      "comment" : "退出 Sonos 音乐服务授权确认弹窗标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect Sonos Music Service?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出 Sonos 音乐服务授权？"
+          }
+        }
+      }
+    },
+    "退出后将无法在应用内向歌单添加或移除歌曲，已授权的 Sonos 播放不受影响。" : {
+      "comment" : "退出网易云直连账号确认弹窗说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You won’t be able to add or remove playlist songs in the app. Authorized Sonos playback won’t be affected."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出后将无法在应用内向歌单添加或移除歌曲，已授权的 Sonos 播放不受影响。"
+          }
+        }
+      }
+    },
+    "退出后需要重新完成网易云 Sonos 授权才能浏览和播放曲库。" : {
+      "comment" : "退出 Sonos 音乐服务授权确认弹窗说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You will need to reauthorize NetEase in Sonos to browse and play your library."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出后需要重新完成网易云 Sonos 授权才能浏览和播放曲库。"
+          }
+        }
+      }
+    },
     "退出当前账号" : {
       "localizations" : {
         "en" : {
@@ -5139,6 +5460,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "退出当前账号"
+          }
+        }
+      }
+    },
+    "退出授权" : {
+      "comment" : "确认退出音乐服务授权按钮",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出授权"
           }
         }
       }
@@ -5171,6 +5509,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "退出播放页面（⌘P / Esc）"
+          }
+        }
+      }
+    },
+    "退出登录" : {
+      "comment" : "退出网易云直连账号按钮",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign Out"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出登录"
+          }
+        }
+      }
+    },
+    "退出网易云账号？" : {
+      "comment" : "退出网易云直连账号确认弹窗标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign Out of NetEase Account?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出网易云账号？"
+          }
+        }
+      }
+    },
+    "退出音乐服务授权" : {
+      "comment" : "退出 Sonos 音乐服务授权按钮",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect Music Service"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出音乐服务授权"
           }
         }
       }
@@ -5255,23 +5645,6 @@
         }
       }
     },
-    "重新扫码切换账号" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch Account via QR Code"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新扫码切换账号"
-          }
-        }
-      }
-    },
     "重新扫码登录" : {
       "localizations" : {
         "en" : {
@@ -5320,6 +5693,41 @@
         }
       }
     },
+    "重置" : {
+      "comment" : "均衡器分组标题右侧重置按钮",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置"
+          }
+        }
+      }
+    },
+    "重置均衡器" : {
+      "comment" : "重置低频、高频和响度到默认值的按钮",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset EQ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置均衡器"
+          }
+        }
+      }
+    },
     "重试" : {
       "localizations" : {
         "en" : {
@@ -5332,6 +5740,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试"
+          }
+        }
+      }
+    },
+    "锁定机身触控按键" : {
+      "comment" : "音箱机身触控按键锁开关标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock Touch Controls"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "锁定机身触控按键"
           }
         }
       }
@@ -5448,6 +5873,23 @@
         }
       }
     },
+    "需先授权 Sonos 音乐服务" : {
+      "comment" : "未授权音乐服务时的音质状态提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requires Sonos Music Service"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需先授权 Sonos 音乐服务"
+          }
+        }
+      }
+    },
     "静音" : {
       "localizations" : {
         "en" : {
@@ -5540,6 +5982,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "音乐服务返回异常：%@"
+          }
+        }
+      }
+    },
+    "音箱" : {
+      "comment" : "设置窗口音箱标签页及分组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speaker"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音箱"
           }
         }
       }
@@ -5672,6 +6131,23 @@
         }
       }
     },
+    "音质偏好保存在网易云 Sonos 服务中，切换后将在下次切歌时生效。" : {
+      "comment" : "网易云音质切换说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quality preferences are stored in the NetEase Sonos service and take effect on the next track."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音质偏好保存在网易云 Sonos 服务中，切换后将在下次切歌时生效。"
+          }
+        }
+      }
+    },
     "音量" : {
       "localizations" : {
         "en" : {
@@ -5733,6 +6209,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "首页"
+          }
+        }
+      }
+    },
+    "高品质" : {
+      "comment" : "网易云流媒体音质档位：高品质",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High Quality"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高品质"
+          }
+        }
+      }
+    },
+    "高品质音频" : {
+      "comment" : "设置页网易云流媒体音质切换开关标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High Quality Audio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高品质音频"
+          }
+        }
+      }
+    },
+    "高频" : {
+      "comment" : "音箱均衡器高频滑块标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treble"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高频"
           }
         }
       }

@@ -155,33 +155,39 @@ private struct FlowingGradientShaderCanvas: View {
     let c9: Color
 
     var body: some View {
-        if let renderDimension, renderDimension > 0 {
-            GeometryReader { proxy in
-                let targetWidth = max(proxy.size.width, 1)
-                let targetHeight = max(proxy.size.height, 1)
-                let aspect = targetWidth / targetHeight
-                let renderWidth = aspect >= 1 ? renderDimension : max(1, renderDimension * aspect)
-                let renderHeight = aspect >= 1 ? max(1, renderDimension / aspect) : renderDimension
+        Group {
+            if let renderDimension, renderDimension > 0 {
+                GeometryReader { proxy in
+                    let targetWidth = max(proxy.size.width, 1)
+                    let targetHeight = max(proxy.size.height, 1)
+                    let aspect = targetWidth / targetHeight
+                    let renderWidth = aspect >= 1 ? renderDimension : max(1, renderDimension * aspect)
+                    let renderHeight = aspect >= 1 ? max(1, renderDimension / aspect) : renderDimension
+                    Rectangle()
+                        .fill(.black)
+                        .frame(width: renderWidth, height: renderHeight)
+                        .colorEffect(
+                            makeShader(size: CGSize(width: renderWidth, height: renderHeight))
+                        )
+                        .drawingGroup(opaque: true)
+                        .scaleEffect(
+                            x: targetWidth / renderWidth,
+                            y: targetHeight / renderHeight,
+                            anchor: .center
+                        )
+                        .frame(width: targetWidth, height: targetHeight)
+                }
+            } else {
                 Rectangle()
                     .fill(.black)
-                    .frame(width: renderWidth, height: renderHeight)
-                    .colorEffect(
-                        makeShader(size: CGSize(width: renderWidth, height: renderHeight))
-                    )
-                    .drawingGroup(opaque: true)
-                    .scaleEffect(
-                        x: targetWidth / renderWidth,
-                        y: targetHeight / renderHeight,
-                        anchor: .center
-                    )
-                    .frame(width: targetWidth, height: targetHeight)
+                    .visualEffect { content, proxy in
+                        content.colorEffect(makeShader(size: proxy.size))
+                    }
             }
-        } else {
-            Rectangle()
-                .fill(.black)
-                .visualEffect { content, proxy in
-                    content.colorEffect(makeShader(size: proxy.size))
-                }
+        }
+        // 阻断外部显式或隐式事务动画，防止着色器时间参数被错误插值或循环重置。
+        .transaction { transaction in
+            transaction.animation = nil
         }
     }
 

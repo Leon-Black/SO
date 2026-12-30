@@ -26,6 +26,7 @@ struct MainNavigationView: View {
     @State private var isSearchPresented = false
     @State private var macNowPlaying = MacNowPlayingController()
     @State private var isShowingCommandShortcutHints = false
+    @Environment(\.openSettings) private var openSettings
     #else
     @State private var selectedTab: AppTab = .home
     @State private var lastContentTab: AppTab = .home
@@ -38,6 +39,7 @@ struct MainNavigationView: View {
     @State private var submittedSearchQuery = ""
     @State private var searchScope: GlobalSearchScope = .library
     @State private var isShowingNowPlaying = false
+    @State private var isShowingSettings = false
     @State private var iosActivePanel: NowPlayingView.RightPanel = .none
     @Namespace private var nowPlayingTransition
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -47,11 +49,17 @@ struct MainNavigationView: View {
     @State private var unlikeErrorMessage = ""
     @State private var unlikeErrorNeedsWebLogin = false
     @State private var fallbackToastStore = ToastStore()
+    @State private var fallbackSettingsCoordinator = SettingsCoordinator()
     @Environment(ToastStore.self) private var injectedToastStore: ToastStore?
+    @Environment(SettingsCoordinator.self) private var injectedSettingsCoordinator: SettingsCoordinator?
     @Environment(\.scenePhase) private var scenePhase
 
     private var activeToastStore: ToastStore {
         injectedToastStore ?? fallbackToastStore
+    }
+
+    private var activeSettingsCoordinator: SettingsCoordinator {
+        injectedSettingsCoordinator ?? fallbackSettingsCoordinator
     }
 
     private var isMainWindowToastActive: Bool {
@@ -94,9 +102,26 @@ struct MainNavigationView: View {
                     }
                 }
             }
-            #if os(iOS)
+            #if os(macOS)
+            .sheet(isPresented: macAccountLoginSheetBinding) {
+                NetEaseQRLoginSheet(
+                    webAccountStore: netEaseStore.webAccountStore,
+                    isPresentedAsSheet: true
+                )
+            }
+            #else
+            .sheet(isPresented: $isShowingSettings) {
+                SettingsView(
+                    store: store,
+                    netEaseStore: netEaseStore,
+                    coordinator: activeSettingsCoordinator
+                )
+            }
             .sheet(isPresented: iosAccountSheetBinding) {
-                NetEaseQRLoginSheet(webAccountStore: netEaseStore.webAccountStore)
+                NetEaseQRLoginSheet(
+                    webAccountStore: netEaseStore.webAccountStore,
+                    isPresentedAsSheet: true
+                )
             }
             #endif
             .alert("取消喜爱失败", isPresented: $isShowingUnlikeError) {
@@ -114,28 +139,42 @@ struct MainNavigationView: View {
             }
     }
 
+    private var activeWebAccount: NetEaseWebCredentials? {
+        netEaseStore.isAuthorized ? netEaseStore.webAccountStore.account : nil
+    }
+
     private var netEaseAccountAccessibilityLabel: String {
-        netEaseStore.webAccountStore.account.map { String(localized: "网易云账号：\($0.nickname)") }
-            ?? String(localized: "登录网易云账号")
+        if let nickname = activeWebAccount?.nickname, !nickname.isEmpty {
+            return String(localized: "设置（\(nickname)）")
+        }
+        return String(localized: "设置")
     }
 
     #if os(macOS)
+    private var macAccountLoginSheetBinding: Binding<Bool> {
+        Binding(
+            get: { netEaseStore.webAccountStore.isShowingLoginSheet },
+            set: { netEaseStore.webAccountStore.isShowingLoginSheet = $0 }
+        )
+    }
+
     private var macSidebarAccountTitle: String {
-        if let nickname = netEaseStore.webAccountStore.account?.nickname, !nickname.isEmpty {
+        if let nickname = activeWebAccount?.nickname, !nickname.isEmpty {
             return nickname
         }
-        return netEaseStore.webAccountStore.isSignedIn
+        return activeWebAccount != nil
             ? String(localized: "已登录网易云")
             : String(localized: "登录网易云账号")
     }
 
     private var macSidebarAccountBar: some View {
-        @Bindable var webAccountStore = netEaseStore.webAccountStore
+        let account = activeWebAccount
         return Button {
-            webAccountStore.isShowingLoginSheet = true
+            activeSettingsCoordinator.selectedTab = .account
+            openSettings()
         } label: {
             HStack(spacing: 12) {
-                if let avatarURL = webAccountStore.account?.avatarURL {
+                if let avatarURL = account?.avatarURL {
                     ArtworkView(
                         url: avatarURL,
                         cornerRadius: 16,
@@ -147,7 +186,7 @@ struct MainNavigationView: View {
                     .frame(width: 32, height: 32)
                 } else {
                     Image(
-                        systemName: webAccountStore.isSignedIn
+                        systemName: account != nil
                             ? "person.crop.circle.badge.checkmark"
                             : "person.crop.circle"
                     )
@@ -163,105 +202,28 @@ struct MainNavigationView: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-//            .padding(.horizontal, 4)
             .padding(.vertical, 2)
             .contentShape(.rect)
         }
         .buttonStyle(.accessoryBar)
         .controlSize(.small)
         .accessibilityLabel(netEaseAccountAccessibilityLabel)
-        .help(
-            webAccountStore.account.map { String(localized: "网易云账号：\($0.nickname)") }
-                ?? String(localized: "扫码登录网易云账号")
-        )
-        .popover(isPresented: $webAccountStore.isShowingLoginSheet, arrowEdge: .trailing) {
-            NetEaseQRLoginSheet(webAccountStore: netEaseStore.webAccountStore)
-        }
+        .help(String(localized: "打开设置"))
         .padding(.horizontal, 10)
         .padding(.top, 6)
         .padding(.bottom, 10)
     }
     #else
-    private func netEaseAccountButtonContent(action: @escaping () -> Void) -> some View {
-        let buttonSize: CGFloat = 44
-        let symbolFontSize: CGFloat = 18
-        let avatarPadding: CGFloat = 3
-        let avatarSize = buttonSize - avatarPadding * 2
-
-        return Button(action: action) {
-            Group {
-                if let avatarURL = netEaseStore.webAccountStore.account?.avatarURL {
-                    ArtworkView(
-                        url: avatarURL,
-                        cornerRadius: avatarSize / 2,
-                        maxPixelSize: 128,
-                        isCircular: true,
-                        showsBorder: false,
-                        placeholderSymbol: "person.fill"
-                    )
-                    .id(avatarURL)
-                    .frame(width: avatarSize, height: avatarSize)
-                    .padding(avatarPadding)
-                } else {
-                    Image(
-                        systemName: netEaseStore.webAccountStore.isSignedIn
-                            ? "person.crop.circle.badge.checkmark"
-                            : "person.crop.circle"
-                    )
-                    .font(.system(size: symbolFontSize, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: buttonSize, height: buttonSize)
-                }
-            }
-            .contentShape(.circle)
-            .glassEffect(.regular, in: .circle)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var usesCompactAccountSheet: Bool {
-        horizontalSizeClass == .compact || selectedTab == .search
-    }
-
-    private func iosAccountPopoverBinding(for tab: AppTab) -> Binding<Bool> {
-        Binding(
-            get: {
-                !usesCompactAccountSheet
-                    && selectedTab == tab
-                    && netEaseStore.webAccountStore.isShowingLoginSheet
-            },
-            set: { newValue in
-                if newValue {
-                    netEaseStore.webAccountStore.isShowingLoginSheet = true
-                } else if !usesCompactAccountSheet && selectedTab == tab {
-                    netEaseStore.webAccountStore.isShowingLoginSheet = false
-                }
-            }
-        )
-    }
-
     private var iosAccountSheetBinding: Binding<Bool> {
         Binding(
-            get: {
-                usesCompactAccountSheet && netEaseStore.webAccountStore.isShowingLoginSheet
-            },
-            set: { newValue in
-                if newValue {
-                    netEaseStore.webAccountStore.isShowingLoginSheet = true
-                } else if usesCompactAccountSheet {
-                    netEaseStore.webAccountStore.isShowingLoginSheet = false
-                }
-            }
+            get: { netEaseStore.webAccountStore.isShowingLoginSheet },
+            set: { netEaseStore.webAccountStore.isShowingLoginSheet = $0 }
         )
     }
 
-    private func netEaseAccountToolbarButton(for tab: AppTab) -> some View {
-        netEaseAccountButtonContent {
-            netEaseStore.webAccountStore.isShowingLoginSheet = true
-        }
-        .accessibilityLabel(netEaseAccountAccessibilityLabel)
-        .popover(isPresented: iosAccountPopoverBinding(for: tab), arrowEdge: .top) {
-            NetEaseQRLoginSheet(webAccountStore: netEaseStore.webAccountStore)
+    private var netEaseAccountToolbarButton: some View {
+        IOSAccountToolbarButton(netEaseStore: netEaseStore) {
+            isShowingSettings = true
         }
     }
     #endif
@@ -690,7 +652,7 @@ struct MainNavigationView: View {
                     .navigationTitle(SidebarSection.home.title)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
-                            netEaseAccountToolbarButton(for: .home)
+                            netEaseAccountToolbarButton
                         }
                         .sharedBackgroundVisibility(.hidden)
                     }
@@ -740,15 +702,10 @@ struct MainNavigationView: View {
                         },
                         onPlayItem: playItem,
                         onEnqueueItem: enqueueItemInBackground,
-                        onUnlikeItem: unlikeLibraryItem
+                        onUnlikeItem: unlikeLibraryItem,
+                        onOpenSettings: { isShowingSettings = true }
                     )
                     .navigationTitle(SidebarSection.library.title)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            netEaseAccountToolbarButton(for: .library)
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
                     .navigationDestination(for: MusicServiceBreadcrumb.self) { folder in
                         NetEaseFolderDetailView(
                             folder: folder,
@@ -780,15 +737,10 @@ struct MainNavigationView: View {
                         },
                         onPlayItem: playItem,
                         onEnqueueItem: enqueueItemInBackground,
-                        onUnlikeItem: unlikeLibraryItem
+                        onUnlikeItem: unlikeLibraryItem,
+                        onOpenSettings: { isShowingSettings = true }
                     )
                     .navigationTitle(SidebarSection.explore.title)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            netEaseAccountToolbarButton(for: .explore)
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
                     .navigationDestination(for: MusicServiceBreadcrumb.self) { folder in
                         NetEaseFolderDetailView(
                             folder: folder,
@@ -863,6 +815,12 @@ struct MainNavigationView: View {
                         }
                     }
                     .navigationTitle("搜索")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            netEaseAccountToolbarButton
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
                     .searchable(text: $searchText, isPresented: $isSearchPresented, prompt: iosSearchPrompt)
                     .searchScopes($searchScope) {
                         ForEach(availableSearchScopes) { scope in
@@ -1271,7 +1229,10 @@ struct MainNavigationView: View {
             let started = await netEaseStore.playItem(
                 item,
                 favorites: store.favorites,
-                on: speaker
+                on: speaker,
+                onQueueUpdated: {
+                    await store.refreshCurrentSpeaker(includeQueue: true)
+                }
             )
             if started {
                 if !item.isContainer {
@@ -1293,7 +1254,10 @@ struct MainNavigationView: View {
                 items,
                 title: title,
                 favorites: store.favorites,
-                on: speaker
+                on: speaker,
+                onQueueUpdated: {
+                    await store.refreshCurrentSpeaker(includeQueue: true)
+                }
             )
             if started {
                 let artworkEntries = items
@@ -1399,6 +1363,63 @@ struct MainNavigationView: View {
         return added
     }
 }
+
+#if !os(macOS)
+struct IOSAccountToolbarButton: View {
+    let netEaseStore: NetEaseMusicStore
+    let action: () -> Void
+
+    private var activeWebAccount: NetEaseWebCredentials? {
+        netEaseStore.isAuthorized ? netEaseStore.webAccountStore.account : nil
+    }
+
+    private var accessibilityLabelText: String {
+        if let nickname = activeWebAccount?.nickname, !nickname.isEmpty {
+            return String(localized: "设置（\(nickname)）")
+        }
+        return String(localized: "设置")
+    }
+
+    var body: some View {
+        let buttonSize: CGFloat = 44
+        let symbolFontSize: CGFloat = 18
+        let avatarPadding: CGFloat = 3
+        let avatarSize = buttonSize - avatarPadding * 2
+        let account = activeWebAccount
+
+        Button(action: action) {
+            Group {
+                if let avatarURL = account?.avatarURL {
+                    ArtworkView(
+                        url: avatarURL,
+                        cornerRadius: avatarSize / 2,
+                        maxPixelSize: 128,
+                        isCircular: true,
+                        showsBorder: false,
+                        placeholderSymbol: "person.fill"
+                    )
+                    .id(avatarURL)
+                    .frame(width: avatarSize, height: avatarSize)
+                    .padding(avatarPadding)
+                } else {
+                    Image(
+                        systemName: account != nil
+                            ? "person.crop.circle.badge.checkmark"
+                            : "person.crop.circle"
+                    )
+                    .font(.system(size: symbolFontSize, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: buttonSize, height: buttonSize)
+                }
+            }
+            .contentShape(.circle)
+            .glassEffect(.regular, in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabelText)
+    }
+}
+#endif
 
 #if DEBUG
 #Preview("主导航界面") {

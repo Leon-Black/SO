@@ -41,7 +41,7 @@
 ## 构建与运行
 
 1. 使用 Xcode 打开 `SonosController.xcodeproj`。
-2. 在目标的 **Signing & Capabilities** 中选择你自己的 Apple Developer 团队（开源仓库已清空原作者的个人团队编号）。
+2. 如需真机运行或签名打包，可新建本地忽略文件 `Config/LocalSigning.xcconfig` 并写入 `DEVELOPMENT_TEAM = 你的团队编号`（或在 Xcode 的 **Signing & Capabilities** 中直接选择你的 Apple Developer 团队）。
 3. 确保运行设备与 Sonos 音箱处于同一局域网，并在首次启动时允许本地网络访问权限。
 4. 如需使用网易云音乐相关页面与自建歌单管理，可在应用内按引导完成授权或扫码登录。
 

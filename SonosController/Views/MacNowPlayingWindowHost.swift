@@ -504,7 +504,8 @@ struct MacNowPlayingTopBar: View {
                 )
 
                 MacLyricsTranslationButton(
-                    isEnabled: activePanel == .lyrics && hasLyricsTranslation,
+                    isLyricsPanelActive: activePanel == .lyrics,
+                    hasLyricsTranslation: hasLyricsTranslation,
                     showTranslation: $showLyricsTranslation
                 )
             }
@@ -682,13 +683,20 @@ private struct MacToolbarCircleToggleButton: View {
 }
 
 private struct MacLyricsTranslationButton: View {
-    let isEnabled: Bool
+    let isLyricsPanelActive: Bool
+    let hasLyricsTranslation: Bool
     @Binding var showTranslation: Bool
+
+    private var isEnabled: Bool {
+        isLyricsPanelActive && hasLyricsTranslation
+    }
 
     var body: some View {
         let isHighlighted = isEnabled && showTranslation
         let title = showTranslation ? String(localized: "隐藏歌词翻译") : String(localized: "显示歌词翻译")
-        let helpText: String = if !isEnabled {
+        let helpText: String = if !isLyricsPanelActive {
+            String(localized: "切换到歌词面板以使用翻译")
+        } else if !hasLyricsTranslation {
             String(localized: "当前歌词无翻译")
         } else if showTranslation {
             String(localized: "歌词翻译：开")
@@ -708,20 +716,22 @@ private struct MacLyricsTranslationButton: View {
         .buttonBorderShape(.circle)
         .controlSize(.large)
         .disabled(!isEnabled)
-        .help(helpText)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
 
-        if isHighlighted {
-            button
-                .foregroundStyle(Color.black.opacity(0.85))
-                .buttonStyle(.glassProminent)
-                .tint(.white)
-        } else {
-            button
-                .foregroundStyle(.primary)
-                .buttonStyle(.glass)
+        Group {
+            if isHighlighted {
+                button
+                    .foregroundStyle(Color.black.opacity(0.85))
+                    .buttonStyle(.glassProminent)
+                    .tint(.white)
+            } else {
+                button
+                    .foregroundStyle(.primary)
+                    .buttonStyle(.glass)
+            }
         }
+        .help(helpText)
     }
 }
 
@@ -744,7 +754,8 @@ private struct MacLyricsTranslationButton: View {
                     }
                 )
                 MacLyricsTranslationButton(
-                    isEnabled: true,
+                    isLyricsPanelActive: activePanel == .lyrics,
+                    hasLyricsTranslation: true,
                     showTranslation: $showTranslation
                 )
             }
@@ -755,7 +766,8 @@ private struct MacLyricsTranslationButton: View {
                     onToggle: { _ in }
                 )
                 MacLyricsTranslationButton(
-                    isEnabled: true,
+                    isLyricsPanelActive: false,
+                    hasLyricsTranslation: true,
                     showTranslation: .constant(false)
                 )
             }
@@ -766,7 +778,8 @@ private struct MacLyricsTranslationButton: View {
                     onToggle: { _ in }
                 )
                 MacLyricsTranslationButton(
-                    isEnabled: false,
+                    isLyricsPanelActive: false,
+                    hasLyricsTranslation: false,
                     showTranslation: .constant(true)
                 )
             }
@@ -786,7 +799,8 @@ private struct MacLyricsTranslationButton: View {
                     }
                 )
                 MacLyricsTranslationButton(
-                    isEnabled: true,
+                    isLyricsPanelActive: activePanel == .lyrics,
+                    hasLyricsTranslation: true,
                     showTranslation: $showTranslation
                 )
             }
@@ -797,7 +811,8 @@ private struct MacLyricsTranslationButton: View {
                     onToggle: { _ in }
                 )
                 MacLyricsTranslationButton(
-                    isEnabled: true,
+                    isLyricsPanelActive: false,
+                    hasLyricsTranslation: true,
                     showTranslation: .constant(false)
                 )
             }
@@ -808,7 +823,8 @@ private struct MacLyricsTranslationButton: View {
                     onToggle: { _ in }
                 )
                 MacLyricsTranslationButton(
-                    isEnabled: false,
+                    isLyricsPanelActive: false,
+                    hasLyricsTranslation: false,
                     showTranslation: .constant(true)
                 )
             }

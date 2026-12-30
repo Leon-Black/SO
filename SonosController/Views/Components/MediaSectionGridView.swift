@@ -316,18 +316,13 @@ struct MediaSectionGridView: View {
         .task(id: "\(speaker.id)-\(speaker.host)") {
             await onLoadIfNeeded(speaker)
         }
+        #if os(macOS)
         .toolbar {
-            #if os(iOS)
-            ToolbarItem(placement: .topBarTrailing) {
-                MediaDisplayModeSwitch(displayMode: $displayMode)
-            }
-            .sharedBackgroundVisibility(.hidden)
-            #else
             ToolbarItem(placement: .automatic) {
                 MediaDisplayModeSwitch(displayMode: $displayMode)
             }
-            #endif
         }
+        #endif
     }
 
     private struct MediaGridRow: Identifiable {

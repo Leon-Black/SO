@@ -1,6 +1,7 @@
 import CommonCrypto
 import CryptoKit
 import Foundation
+import OSLog
 
 enum NetEaseWebClientError: LocalizedError, Sendable {
     case invalidEndpoint
@@ -40,6 +41,10 @@ enum NetEaseWebClientError: LocalizedError, Sendable {
 
 /// 网易云音乐直连通道客户端，使用系统原生 CryptoKit 与 CommonCrypto 实现加密请求。
 struct NetEaseWebClient: Sendable {
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.leon.sonoscontroller",
+        category: "NetEaseWebClient"
+    )
     private static let eapiKey = Data("e82ckenh8dichen8".utf8)
     private static let separator = "-36cd479b6b5-"
     private static let qrLoginClientType = 3
@@ -560,9 +565,7 @@ struct NetEaseWebClient: Sendable {
         )
         #if DEBUG
         if let rawText = String(data: response.data, encoding: .utf8) {
-            print("===== 网易云直连歌单操作返回 [op=\(operation.rawValue) pid=\(playlistID) tracks=\(trackIDsLiteral)] =====")
-            print(rawText)
-            print("===== 网易云直连歌单操作返回结束 =====")
+            Self.logger.debug("网易云直连歌单操作返回 [op=\(operation.rawValue, privacy: .public) pid=\(playlistID, privacy: .public) tracks=\(trackIDsLiteral, privacy: .public)]:\n\(rawText, privacy: .private)")
         }
         #endif
         return try decodeJSON(PlaylistManipulateResponse.self, from: response.data)

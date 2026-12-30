@@ -23,12 +23,22 @@ struct SonosSpeakerSnapshot: Sendable {
     let nowPlaying: NowPlayingTrack
     let elapsedSeconds: Double
     let volume: Int
+    let isMuted: Bool
     let availableTransportActions: Set<String>?
     let queuePage: SonosQueuePage?
 
     var queue: [QueueTrack] {
         queuePage?.tracks ?? []
     }
+}
+
+struct SonosSpeakerSettingsSnapshot: Sendable, Equatable {
+    let bass: Int
+    let treble: Int
+    let loudness: Bool
+    let ledEnabled: Bool
+    let buttonLockEnabled: Bool
+    let crossfadeEnabled: Bool
 }
 
 struct SonosSpeakerController: Sendable {
@@ -66,6 +76,7 @@ struct SonosSpeakerController: Sendable {
         async let playModeTask = fetchPlayMode(for: speaker)
         async let trackTask = fetchNowPlaying(for: speaker)
         async let volumeTask = fetchVolume(for: speaker)
+        async let muteTask = fetchMuteSafely(for: speaker)
         async let transportActionsTask = fetchCurrentTransportActionsSafely(for: speaker)
         async let queueTask: SonosQueuePage? = includeQueue ? (try await fetchQueuePage(for: speaker)) : nil
 
@@ -76,8 +87,27 @@ struct SonosSpeakerController: Sendable {
             nowPlaying: nowPlaying,
             elapsedSeconds: elapsedSeconds,
             volume: volumeTask,
+            isMuted: muteTask,
             availableTransportActions: transportActionsTask,
             queuePage: queueTask
+        )
+    }
+
+    func fetchSpeakerSettings(for speaker: SonosSpeaker) async throws -> SonosSpeakerSettingsSnapshot {
+        async let bassTask = fetchBass(for: speaker)
+        async let trebleTask = fetchTreble(for: speaker)
+        async let loudnessTask = fetchLoudness(for: speaker)
+        async let ledTask = fetchLEDState(for: speaker)
+        async let buttonLockTask = fetchButtonLockState(for: speaker)
+        async let crossfadeTask = fetchCrossfadeMode(for: speaker)
+
+        return try await SonosSpeakerSettingsSnapshot(
+            bass: bassTask,
+            treble: trebleTask,
+            loudness: loudnessTask,
+            ledEnabled: ledTask,
+            buttonLockEnabled: buttonLockTask,
+            crossfadeEnabled: crossfadeTask
         )
     }
 
@@ -211,6 +241,199 @@ struct SonosSpeakerController: Sendable {
         return min(max(value, 0), 100)
     }
 
+    func fetchMute(for speaker: SonosSpeaker) async throws -> Bool {
+        let xml = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: renderingControlPath,
+            serviceType: renderingControlService,
+            action: "GetMute",
+            arguments: [
+                ("InstanceID", "0"),
+                ("Channel", "Master")
+            ]
+        )
+        let raw = (xmlParser.extractTagValue("CurrentMute", from: xml) ?? "0")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return raw == "1" || raw == "true"
+    }
+
+    private func fetchMuteSafely(for speaker: SonosSpeaker) async -> Bool {
+        (try? await fetchMute(for: speaker)) ?? false
+    }
+
+    func setMute(_ muted: Bool, on speaker: SonosSpeaker) async throws {
+        _ = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: renderingControlPath,
+            serviceType: renderingControlService,
+            action: "SetMute",
+            arguments: [
+                ("InstanceID", "0"),
+                ("Channel", "Master"),
+                ("DesiredMute", muted ? "1" : "0")
+            ]
+        )
+    }
+
+    func fetchBass(for speaker: SonosSpeaker) async throws -> Int {
+        let xml = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: renderingControlPath,
+            serviceType: renderingControlService,
+            action: "GetBass",
+            arguments: [("InstanceID", "0")]
+        )
+        let value = Int((xmlParser.extractTagValue("CurrentBass", from: xml) ?? "0").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        return min(max(value, -10), 10)
+    }
+
+    func setBass(_ bass: Int, on speaker: SonosSpeaker) async throws {
+        let clamped = min(max(bass, -10), 10)
+        _ = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: renderingControlPath,
+            serviceType: renderingControlService,
+            action: "SetBass",
+            arguments: [
+                ("InstanceID", "0"),
+                ("DesiredBass", String(clamped))
+            ]
+        )
+    }
+
+    func fetchTreble(for speaker: SonosSpeaker) async throws -> Int {
+        let xml = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: renderingControlPath,
+            serviceType: renderingControlService,
+            action: "GetTreble",
+            arguments: [("InstanceID", "0")]
+        )
+        let value = Int((xmlParser.extractTagValue("CurrentTreble", from: xml) ?? "0").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        return min(max(value, -10), 10)
+    }
+
+    func setTreble(_ treble: Int, on speaker: SonosSpeaker) async throws {
+        let clamped = min(max(treble, -10), 10)
+        _ = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: renderingControlPath,
+            serviceType: renderingControlService,
+            action: "SetTreble",
+            arguments: [
+                ("InstanceID", "0"),
+                ("DesiredTreble", String(clamped))
+            ]
+        )
+    }
+
+    func fetchLoudness(for speaker: SonosSpeaker) async throws -> Bool {
+        let xml = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: renderingControlPath,
+            serviceType: renderingControlService,
+            action: "GetLoudness",
+            arguments: [
+                ("InstanceID", "0"),
+                ("Channel", "Master")
+            ]
+        )
+        let raw = (xmlParser.extractTagValue("CurrentLoudness", from: xml) ?? "0")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return raw == "1" || raw == "true"
+    }
+
+    func setLoudness(_ enabled: Bool, on speaker: SonosSpeaker) async throws {
+        _ = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: renderingControlPath,
+            serviceType: renderingControlService,
+            action: "SetLoudness",
+            arguments: [
+                ("InstanceID", "0"),
+                ("Channel", "Master"),
+                ("DesiredLoudness", enabled ? "1" : "0")
+            ]
+        )
+    }
+
+    func fetchLEDState(for speaker: SonosSpeaker) async throws -> Bool {
+        let xml = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: devicePropertiesPath,
+            serviceType: devicePropertiesService,
+            action: "GetLEDState",
+            arguments: []
+        )
+        let raw = (xmlParser.extractTagValue("CurrentLEDState", from: xml) ?? "Off")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return raw == "on" || raw == "1" || raw == "true"
+    }
+
+    func setLEDState(_ enabled: Bool, on speaker: SonosSpeaker) async throws {
+        _ = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: devicePropertiesPath,
+            serviceType: devicePropertiesService,
+            action: "SetLEDState",
+            arguments: [("DesiredLEDState", enabled ? "On" : "Off")]
+        )
+    }
+
+    func fetchButtonLockState(for speaker: SonosSpeaker) async throws -> Bool {
+        let xml = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: devicePropertiesPath,
+            serviceType: devicePropertiesService,
+            action: "GetButtonLockState",
+            arguments: []
+        )
+        let raw = (xmlParser.extractTagValue("CurrentButtonLockState", from: xml) ?? "Off")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return raw == "on" || raw == "1" || raw == "true"
+    }
+
+    func setButtonLockState(_ locked: Bool, on speaker: SonosSpeaker) async throws {
+        _ = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: devicePropertiesPath,
+            serviceType: devicePropertiesService,
+            action: "SetButtonLockState",
+            arguments: [("DesiredButtonLockState", locked ? "On" : "Off")]
+        )
+    }
+
+    func fetchCrossfadeMode(for speaker: SonosSpeaker) async throws -> Bool {
+        let xml = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: avTransportPath,
+            serviceType: avTransportService,
+            action: "GetCrossfadeMode",
+            arguments: [("InstanceID", "0")]
+        )
+        let raw = (xmlParser.extractTagValue("CrossfadeMode", from: xml) ?? "0")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return raw == "1" || raw == "true"
+    }
+
+    func setCrossfadeMode(_ enabled: Bool, on speaker: SonosSpeaker) async throws {
+        _ = try await soapClient.sendAction(
+            to: speaker,
+            controlPath: avTransportPath,
+            serviceType: avTransportService,
+            action: "SetCrossfadeMode",
+            arguments: [
+                ("InstanceID", "0"),
+                ("CrossfadeMode", enabled ? "1" : "0")
+            ]
+        )
+    }
+
     func fetchQueue(for speaker: SonosSpeaker, limit: Int = 100) async throws -> [QueueTrack] {
         try await fetchQueuePage(for: speaker, startingIndex: 0, limit: limit).tracks
     }
@@ -253,7 +476,8 @@ struct SonosSpeakerController: Sendable {
                     speakerHost: speaker.host,
                     speakerPort: speaker.port
                 ),
-                durationSeconds: item.durationSeconds
+                durationSeconds: item.durationSeconds,
+                resourceURI: item.resourceURI
             )
         }
 
@@ -454,6 +678,19 @@ struct SonosSpeakerController: Sendable {
         throw SonosClientError.unreadablePayload
     }
 
+    /// 尝试从音箱本地 `/status/accounts` 读取指定音乐服务的账号显示名称（部分新固件可能隐藏或加密该字段）。
+    func fetchMusicServiceAccountNickname(
+        serviceTypeCode: Int,
+        for speaker: SonosSpeaker
+    ) async -> String? {
+        guard let url = URL(string: "http://\(speaker.host):\(speaker.port)/status/accounts"),
+              let xml = try? await soapClient.fetchString(from: url) else {
+            return nil
+        }
+        let parser = SonosAccountNicknameParser(targetTypeCode: String(serviceTypeCode))
+        return parser.parse(xml: xml)
+    }
+
     func resolvePlaybackAccount(
         for service: MusicServiceDescriptor,
         favorites: [SonosFavorite]
@@ -508,29 +745,37 @@ struct SonosSpeakerController: Sendable {
         }
     }
 
-    func playMusicServiceItems(
-        _ items: [MusicServiceItem],
+    /// 清空队列并仅将首曲入队立即开播，让界面第一时间刷新播放状态与封面。
+    func startMusicServiceItemsPlayback(
+        firstItem: MusicServiceItem,
         service: MusicServiceDescriptor,
         account: MusicServicePlaybackAccount,
         on speaker: SonosSpeaker
     ) async throws {
-        guard let firstItem = items.first else { return }
         try Task.checkCancellation()
         try await clearQueue(on: speaker)
         try Task.checkCancellation()
 
-        // 先将首曲入队并立即开播，大幅缩短长歌单的等待起播耗时
         let firstPayload = buildPlaybackPayload(for: firstItem, service: service, account: account)
         try await addURIToQueue(uri: firstPayload.uri, metadata: firstPayload.metadata, on: speaker)
+        try Task.checkCancellation()
         try await setAVTransportURI(
             uri: "x-rincon-queue:\(speaker.rinconID)#0",
             metadata: "",
             on: speaker
         )
+        try Task.checkCancellation()
         try await play(on: speaker)
+    }
 
-        // 其余曲目在保证兼容性的前提下继续逐首追加，支持任务取消且单首失败不中断已开播音乐
-        for item in items.dropFirst() {
+    /// 在后台逐首追加剩余曲目，响应任务取消且单首失败不中断已开播音乐。
+    func appendMusicServiceItems(
+        _ items: [MusicServiceItem],
+        service: MusicServiceDescriptor,
+        account: MusicServicePlaybackAccount,
+        on speaker: SonosSpeaker
+    ) async throws {
+        for item in items {
             try Task.checkCancellation()
             let payload = buildPlaybackPayload(for: item, service: service, account: account)
             try? await addURIToQueue(uri: payload.uri, metadata: payload.metadata, on: speaker)
@@ -844,5 +1089,79 @@ struct SonosSpeakerController: Sendable {
             ],
             timeout: 20
         )
+    }
+}
+
+private final class SonosAccountNicknameParser: NSObject, XMLParserDelegate {
+    private let targetTypeCode: String
+    private var insideTargetAccount = false
+    private var currentElement = ""
+    private var nickname = ""
+    private var username = ""
+    private var resolvedName: String?
+
+    init(targetTypeCode: String) {
+        self.targetTypeCode = targetTypeCode
+    }
+
+    func parse(xml: String) -> String? {
+        guard let data = xml.data(using: .utf8) else { return nil }
+        let parser = XMLParser(data: data)
+        parser.delegate = self
+        parser.parse()
+        return resolvedName
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        didStartElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?,
+        attributes attributeDict: [String: String] = [:]
+    ) {
+        let localName = elementName.split(separator: ":").last.map(String.init) ?? elementName
+        if localName == "Account", attributeDict["Type"] == targetTypeCode {
+            insideTargetAccount = true
+            nickname = ""
+            username = ""
+            return
+        }
+        if insideTargetAccount {
+            currentElement = localName
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        guard insideTargetAccount else { return }
+        switch currentElement {
+        case "NN":
+            nickname += string
+        case "UN":
+            username += string
+        default:
+            break
+        }
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        didEndElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?
+    ) {
+        let localName = elementName.split(separator: ":").last.map(String.init) ?? elementName
+        if localName == "Account", insideTargetAccount {
+            insideTargetAccount = false
+            let cleanedNN = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanedUN = username.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleanedNN.isEmpty {
+                resolvedName = cleanedNN
+            } else if !cleanedUN.isEmpty, resolvedName == nil {
+                resolvedName = cleanedUN
+            }
+        }
+        if localName == currentElement {
+            currentElement = ""
+        }
     }
 }

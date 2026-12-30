@@ -13,6 +13,16 @@ final class PlayerStore {
     var queueTotalCount: Int = 0
     var favorites: [SonosFavorite] = []
     var volume: Double = 0
+    var isMuted = false
+    var speakerSettingsSpeakerID: String?
+    var isLoadingSpeakerSettings = false
+    var speakerSettingsError: String?
+    var bass: Double = 0
+    var treble: Double = 0
+    var loudness = true
+    var ledEnabled = true
+    var buttonLockEnabled = false
+    var crossfadeEnabled = false
     var availableTransportActions: Set<String>?
     var isScanning = false
     var statusMessage: String?
@@ -26,6 +36,11 @@ final class PlayerStore {
     private var startupTask: Task<Void, Never>?
     private var pollingTask: Task<Void, Never>?
     private var volumeDebounceTask: Task<Void, Never>?
+    private var bassDebounceTask: Task<Void, Never>?
+    private var trebleDebounceTask: Task<Void, Never>?
+    private var bassRequestGeneration: UInt64 = 0
+    private var trebleRequestGeneration: UInt64 = 0
+    private var speakerSettingsLoadGeneration: UInt64 = 0
     private var lyricsTask: Task<Void, Never>?
     private var anchorCalibrationTask: Task<Void, Never>?
     private var queuePaginationTask: Task<Void, Never>?
@@ -38,9 +53,10 @@ final class PlayerStore {
     private var isRefreshingQueueOnly = false
     private var lastMismatchSyncKey: String?
     private var isAdjustingVolume = false
+    private var isUpdatingMute = false
+    private var muteRequestGeneration: UInt64 = 0
     private var isSeekingProgress = false
     private var isUpdatingPlayMode = false
-    private var lastNonZeroVolume: Double = 25
     private var playbackAnchorElapsed: Double = 0
     private var playbackAnchorDate: Date = .now
     private var currentLyricsTrackIdentity: String?
@@ -277,9 +293,9 @@ final class PlayerStore {
                 if volume != newVolume {
                     volume = newVolume
                 }
-                if snapshot.volume > 0 {
-                    lastNonZeroVolume = newVolume
-                }
+            }
+            if !isUpdatingMute, isMuted != snapshot.isMuted {
+                isMuted = snapshot.isMuted
             }
             if includeQueue,
                let queuePage = snapshot.queuePage,
@@ -515,12 +531,27 @@ final class PlayerStore {
     }
 
     func toggleMute() {
-        if volume > 0 {
-            lastNonZeroVolume = volume
-            setVolumeImmediately(0)
-        } else {
-            let restored = lastNonZeroVolume > 0 ? lastNonZeroVolume : 25
-            setVolumeImmediately(restored)
+        guard let speaker = selectedSpeaker else { return }
+        let previousMuted = isMuted
+        let targetMuted = !previousMuted
+        isMuted = targetMuted
+        isUpdatingMute = true
+        muteRequestGeneration &+= 1
+        let generation = muteRequestGeneration
+        Task {
+            do {
+                try await controller.setMute(targetMuted, on: speaker)
+            } catch {
+                if muteRequestGeneration == generation {
+                    isMuted = previousMuted
+                }
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
+                }
+            }
+            if muteRequestGeneration == generation {
+                isUpdatingMute = false
+            }
         }
     }
 
@@ -530,24 +561,23 @@ final class PlayerStore {
         updateVolume(clamped)
     }
 
-    private func setVolumeImmediately(_ target: Double) {
-        let clamped = min(max(target, 0), 100)
-        volume = clamped
-        if clamped > 0 {
-            lastNonZeroVolume = clamped
-        }
-        guard let speaker = selectedSpeaker else { return }
-        volumeDebounceTask?.cancel()
-        isAdjustingVolume = true
+    private func unmuteIfNeeded(on speaker: SonosSpeaker) {
+        guard isMuted else { return }
+        isMuted = false
+        isUpdatingMute = true
+        muteRequestGeneration &+= 1
+        let generation = muteRequestGeneration
         Task {
             do {
-                try await controller.setVolume(Int(clamped.rounded()), on: speaker)
+                try await controller.setMute(false, on: speaker)
             } catch {
                 if !error.isCancellation {
                     reportOperationError(error.localizedDescription)
                 }
             }
-            isAdjustingVolume = false
+            if muteRequestGeneration == generation {
+                isUpdatingMute = false
+            }
         }
     }
 
@@ -712,7 +742,8 @@ final class PlayerStore {
                 artist: track.artist,
                 album: track.album,
                 artworkURL: track.artworkURL,
-                durationSeconds: track.durationSeconds
+                durationSeconds: track.durationSeconds,
+                resourceURI: track.resourceURI
             )
         }
 
@@ -756,7 +787,8 @@ final class PlayerStore {
                     artist: item.artist,
                     album: item.album,
                     artworkURL: item.artworkURL,
-                    durationSeconds: item.durationSeconds
+                    durationSeconds: item.durationSeconds,
+                    resourceURI: item.resourceURI
                 )
             }
             queueTotalCount = max(queue.count, queueTotalCount - 1)
@@ -811,14 +843,14 @@ final class PlayerStore {
     func updateVolume(_ newVolume: Double) {
         let clamped = min(max(newVolume, 0), 100)
         volume = clamped
-        if clamped > 0 {
-            lastNonZeroVolume = clamped
-        }
         guard let speaker = selectedSpeaker else {
             if !isDraggingVolumeSlider {
                 isAdjustingVolume = false
             }
             return
+        }
+        if clamped > 0 {
+            unmuteIfNeeded(on: speaker)
         }
         volumeRequestGeneration &+= 1
         let generation = volumeRequestGeneration
@@ -1067,6 +1099,206 @@ final class PlayerStore {
                 guard !Task.isCancelled else { break }
                 if selectedSpeaker != nil {
                     await refreshCurrentSpeaker(includeQueue: false)
+                }
+            }
+        }
+    }
+
+    // MARK: - 音箱硬件与播放设置
+
+    func loadSpeakerSettings(for targetSpeaker: SonosSpeaker? = nil) async {
+        guard let speaker = targetSpeaker ?? selectedSpeaker else {
+            speakerSettingsSpeakerID = nil
+            speakerSettingsError = nil
+            isLoadingSpeakerSettings = false
+            return
+        }
+
+        speakerSettingsLoadGeneration &+= 1
+        let generation = speakerSettingsLoadGeneration
+        speakerSettingsSpeakerID = speaker.id
+        isLoadingSpeakerSettings = true
+        speakerSettingsError = nil
+
+        do {
+            let snapshot = try await controller.fetchSpeakerSettings(for: speaker)
+            guard speakerSettingsLoadGeneration == generation else { return }
+            bass = Double(snapshot.bass)
+            treble = Double(snapshot.treble)
+            loudness = snapshot.loudness
+            ledEnabled = snapshot.ledEnabled
+            buttonLockEnabled = snapshot.buttonLockEnabled
+            crossfadeEnabled = snapshot.crossfadeEnabled
+            isLoadingSpeakerSettings = false
+        } catch {
+            guard speakerSettingsLoadGeneration == generation else { return }
+            isLoadingSpeakerSettings = false
+            if !error.isCancellation {
+                speakerSettingsError = error.localizedDescription
+            }
+        }
+    }
+
+    func updateBass(_ newValue: Double, for targetSpeaker: SonosSpeaker? = nil) {
+        let clamped = min(max(newValue.rounded(), -10), 10)
+        bass = clamped
+        guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
+        bassRequestGeneration &+= 1
+        let generation = bassRequestGeneration
+        bassDebounceTask?.cancel()
+        bassDebounceTask = Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled, bassRequestGeneration == generation else { return }
+            do {
+                try await controller.setBass(Int(clamped), on: speaker)
+            } catch {
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func commitBass(_ newValue: Double, for targetSpeaker: SonosSpeaker? = nil) {
+        let clamped = min(max(newValue.rounded(), -10), 10)
+        bass = clamped
+        guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
+        bassRequestGeneration &+= 1
+        bassDebounceTask?.cancel()
+        Task {
+            do {
+                try await controller.setBass(Int(clamped), on: speaker)
+            } catch {
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func updateTreble(_ newValue: Double, for targetSpeaker: SonosSpeaker? = nil) {
+        let clamped = min(max(newValue.rounded(), -10), 10)
+        treble = clamped
+        guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
+        trebleRequestGeneration &+= 1
+        let generation = trebleRequestGeneration
+        trebleDebounceTask?.cancel()
+        trebleDebounceTask = Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled, trebleRequestGeneration == generation else { return }
+            do {
+                try await controller.setTreble(Int(clamped), on: speaker)
+            } catch {
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func commitTreble(_ newValue: Double, for targetSpeaker: SonosSpeaker? = nil) {
+        let clamped = min(max(newValue.rounded(), -10), 10)
+        treble = clamped
+        guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
+        trebleRequestGeneration &+= 1
+        trebleDebounceTask?.cancel()
+        Task {
+            do {
+                try await controller.setTreble(Int(clamped), on: speaker)
+            } catch {
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func setLoudness(_ enabled: Bool, for targetSpeaker: SonosSpeaker? = nil) {
+        guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
+        let previous = loudness
+        loudness = enabled
+        Task {
+            do {
+                try await controller.setLoudness(enabled, on: speaker)
+            } catch {
+                loudness = previous
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func resetEqualizer(for targetSpeaker: SonosSpeaker? = nil) {
+        guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
+        let previousBass = bass
+        let previousTreble = treble
+        let previousLoudness = loudness
+        bassDebounceTask?.cancel()
+        trebleDebounceTask?.cancel()
+        bass = 0
+        treble = 0
+        loudness = true
+        Task {
+            do {
+                async let resetBass: Void = controller.setBass(0, on: speaker)
+                async let resetTreble: Void = controller.setTreble(0, on: speaker)
+                async let resetLoudness: Void = controller.setLoudness(true, on: speaker)
+                _ = try await (resetBass, resetTreble, resetLoudness)
+            } catch {
+                bass = previousBass
+                treble = previousTreble
+                loudness = previousLoudness
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func setLEDEnabled(_ enabled: Bool, for targetSpeaker: SonosSpeaker? = nil) {
+        guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
+        let previous = ledEnabled
+        ledEnabled = enabled
+        Task {
+            do {
+                try await controller.setLEDState(enabled, on: speaker)
+            } catch {
+                ledEnabled = previous
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func setButtonLockEnabled(_ locked: Bool, for targetSpeaker: SonosSpeaker? = nil) {
+        guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
+        let previous = buttonLockEnabled
+        buttonLockEnabled = locked
+        Task {
+            do {
+                try await controller.setButtonLockState(locked, on: speaker)
+            } catch {
+                buttonLockEnabled = previous
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func setCrossfadeEnabled(_ enabled: Bool, for targetSpeaker: SonosSpeaker? = nil) {
+        guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
+        let previous = crossfadeEnabled
+        crossfadeEnabled = enabled
+        Task {
+            do {
+                try await controller.setCrossfadeMode(enabled, on: speaker)
+            } catch {
+                crossfadeEnabled = previous
+                if !error.isCancellation {
+                    reportOperationError(error.localizedDescription)
                 }
             }
         }

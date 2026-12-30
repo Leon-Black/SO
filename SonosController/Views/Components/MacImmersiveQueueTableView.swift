@@ -15,6 +15,13 @@ struct MacImmersiveQueueTableView: NSViewRepresentable {
     let onSelectTrack: (QueueTrack) -> Void
     let onMoveTracks: ((IndexSet, Int) -> Void)?
     let onRemoveTrack: ((QueueTrack) -> Void)?
+    let isTrackLiked: ((QueueTrack) -> Bool)?
+    let canToggleLike: ((QueueTrack) -> Bool)?
+    let onToggleLike: ((QueueTrack) -> Void)?
+    let targetPlaylists: [NetEaseWebPlaylist]
+    let onAddToPlaylist: ((QueueTrack, NetEaseWebPlaylist) -> Void)?
+    let onPromptLoginForPlaylist: (() -> Void)?
+    let contextMenuStateSignature: Int
     let onOpenAlbum: ((QueueTrack) -> Void)?
     let onOpenArtist: ((QueueTrack, String) -> Void)?
 
@@ -92,6 +99,7 @@ struct MacImmersiveQueueTableView: NSViewRepresentable {
         let tracksChanged = coordinator.tracks != tracks
         let currentTrackChanged = coordinator.currentTrackNumber != currentTrackNumber
         let paddingChanged = coordinator.horizontalPadding != horizontalPadding
+        let menuStateChanged = coordinator.contextMenuStateSignature != contextMenuStateSignature
         let newSignature = Self.playingTrackSignature(in: tracks, currentTrackNumber: currentTrackNumber)
         let playingSongActuallyChanged = newSignature != nil
             && coordinator.lastPlayingTrackSignature != nil
@@ -103,13 +111,15 @@ struct MacImmersiveQueueTableView: NSViewRepresentable {
             if tracksChanged {
                 coordinator.tracks = tracks
                 coordinator.currentTrackNumber = currentTrackNumber
+                coordinator.contextMenuStateSignature = contextMenuStateSignature
                 tableView.reloadData()
-            } else if currentTrackChanged || paddingChanged {
+            } else if currentTrackChanged || paddingChanged || menuStateChanged {
                 coordinator.currentTrackNumber = currentTrackNumber
+                coordinator.contextMenuStateSignature = contextMenuStateSignature
                 coordinator.reconfigureVisibleRows(in: tableView)
             }
         } else {
-            coordinator.pendingReloadAfterDrag = tracksChanged || currentTrackChanged || paddingChanged
+            coordinator.pendingReloadAfterDrag = tracksChanged || currentTrackChanged || paddingChanged || menuStateChanged
         }
 
         if let newSignature {
@@ -222,6 +232,7 @@ struct MacImmersiveQueueTableView: NSViewRepresentable {
         var tracks: [QueueTrack]
         var currentTrackNumber: Int
         var horizontalPadding: CGFloat
+        var contextMenuStateSignature: Int
         var hasPerformedInitialScroll = false
         var lastPlayingTrackSignature: String?
         var isDragging = false
@@ -233,6 +244,7 @@ struct MacImmersiveQueueTableView: NSViewRepresentable {
             self.tracks = parent.tracks
             self.currentTrackNumber = parent.currentTrackNumber
             self.horizontalPadding = parent.horizontalPadding
+            self.contextMenuStateSignature = parent.contextMenuStateSignature
             self.lastPlayingTrackSignature = MacImmersiveQueueTableView.playingTrackSignature(
                 in: parent.tracks,
                 currentTrackNumber: parent.currentTrackNumber
@@ -317,6 +329,13 @@ struct MacImmersiveQueueTableView: NSViewRepresentable {
                     self?.parent.onSelectTrack(track)
                 },
                 onRemoveFromQueue: parent.onRemoveTrack.map { handler in { handler(track) } },
+                isLiked: parent.isTrackLiked?(track) ?? false,
+                onToggleLike: (parent.canToggleLike?(track) ?? false)
+                    ? parent.onToggleLike.map { handler in { handler(track) } }
+                    : nil,
+                targetPlaylists: parent.targetPlaylists,
+                onAddToPlaylist: parent.onAddToPlaylist.map { handler in { playlist in handler(track, playlist) } },
+                onPromptLoginForPlaylist: parent.onPromptLoginForPlaylist,
                 onOpenAlbum: parent.onOpenAlbum.map { handler in { handler(track) } },
                 onOpenArtist: parent.onOpenArtist.map { handler in { artistName in handler(track, artistName) } }
             )
@@ -454,7 +473,8 @@ struct MacImmersiveQueueTableView: NSViewRepresentable {
                     artist: track.artist,
                     album: track.album,
                     artworkURL: track.artworkURL,
-                    durationSeconds: track.durationSeconds
+                    durationSeconds: track.durationSeconds,
+                    resourceURI: track.resourceURI
                 )
             }
 
@@ -532,6 +552,7 @@ struct MacImmersiveQueueTableView: NSViewRepresentable {
             pendingReloadAfterDrag = false
             tracks = parent.tracks
             currentTrackNumber = parent.currentTrackNumber
+            contextMenuStateSignature = parent.contextMenuStateSignature
             tableView.reloadData()
         }
     }

@@ -42,8 +42,9 @@ final class NetEaseWebAccountStore {
     private static let maxTransientPollingFailures = 12
 
     init() {
-        self.isPreviewInstance = false
-        self.account = keychainStore.loadNetEaseWebCredentials()
+        let isXcodePreview = ProcessInfo.processInfo.isRunningForXcodePreviews
+        self.isPreviewInstance = isXcodePreview
+        self.account = isXcodePreview ? nil : keychainStore.loadNetEaseWebCredentials()
     }
 
     #if DEBUG

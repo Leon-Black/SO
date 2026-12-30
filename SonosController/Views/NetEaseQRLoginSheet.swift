@@ -4,6 +4,7 @@ import SwiftUI
 
 struct NetEaseQRLoginSheet: View {
     @Bindable var webAccountStore: NetEaseWebAccountStore
+    var isPresentedAsSheet: Bool = false
     @Environment(\.dismiss) private var dismiss
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -18,7 +19,7 @@ struct NetEaseQRLoginSheet: View {
 
     private var usesPopoverLayout: Bool {
         #if os(macOS)
-        true
+        !isPresentedAsSheet
         #else
         horizontalSizeClass != .compact
         #endif
@@ -52,6 +53,8 @@ struct NetEaseQRLoginSheet: View {
                 #if os(iOS)
                 .presentationDetents(shouldShowQRFlow ? [.large] : [.medium])
 //                .presentationDragIndicator(.invisible)
+                #else
+                .frame(width: 340, height: shouldShowQRFlow ? 420 : 320)
                 #endif
             }
         }
@@ -345,6 +348,13 @@ struct NetEaseQRLoginSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if case .invalid(let message) = webAccountStore.sessionValidity {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Text("该账号用于直连网易云音乐服务，与 Sonos 播放授权相互独立，退出不会影响当前音箱播放。")
                 .font(.body)
 				.foregroundStyle(.secondary)
@@ -356,10 +366,17 @@ struct NetEaseQRLoginSheet: View {
                     isSwitchingAccount = true
                     webAccountStore.startQRLogin()
                 } label: {
-                    Label("切换账号", systemImage: "arrow.2.squarepath")
-                        .foregroundStyle(Color.primary)
-                        .fontWeight(.medium)
-                        .frame(maxWidth: .infinity)
+                    if case .invalid = webAccountStore.sessionValidity {
+                        Label("重新扫码登录", systemImage: "qrcode")
+                            .foregroundStyle(Color.primary)
+                            .fontWeight(.medium)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Label("切换账号", systemImage: "arrow.2.squarepath")
+                            .foregroundStyle(Color.primary)
+                            .fontWeight(.medium)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
 
                 Button {
@@ -438,6 +455,36 @@ extension View {
     #else
     NetEaseQRLoginSheet(
         webAccountStore: .preview(account: mockAccount)
+    )
+    #endif
+}
+
+#Preview("会话已失效") {
+    let mockAccount = NetEaseWebCredentials(
+        userID: "preview-user-001",
+        nickname: "林屿",
+        avatarURL: Bundle.main.url(forResource: "PreviewArtwork", withExtension: "jpg"),
+        cookie: "preview-cookie",
+        musicU: "preview-music-u",
+        updatedAt: Date()
+    )
+    let expiredMessage = NetEaseWebClientError.sessionExpired.localizedDescription
+    #if os(iOS)
+    Color.clear
+        .sheet(isPresented: .constant(true)) {
+            NetEaseQRLoginSheet(
+                webAccountStore: .preview(
+                    account: mockAccount,
+                    sessionValidity: .invalid(expiredMessage)
+                )
+            )
+        }
+    #else
+    NetEaseQRLoginSheet(
+        webAccountStore: .preview(
+            account: mockAccount,
+            sessionValidity: .invalid(expiredMessage)
+        )
     )
     #endif
 }

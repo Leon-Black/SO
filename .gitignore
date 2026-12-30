@@ -33,3 +33,8 @@ Packages/
 # Playgrounds
 timeline.xctimeline
 playground.xcworkspace
+
+# Local signing & release overrides (personal Apple Developer Team ID / notarization profile)
+Config/LocalSigning.xcconfig
+Config/LocalRelease.env
+

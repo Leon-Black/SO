@@ -19,6 +19,7 @@ struct NowPlayingView: View {
     @State private var resolvingLinkTask: Task<Void, Never>?
     @State private var resolvingLinkToastID: UUID?
     @State private var isShowingSpeakerIPAddress = false
+    @State private var trackActions = NetEaseTrackActionCoordinator()
 
     #if !os(macOS)
     @AppStorage("showLyricsTranslation") private var showLyricsTranslation = true
@@ -59,6 +60,24 @@ struct NowPlayingView: View {
                     await store.refreshQueue()
                 }
             }
+        }
+        .task(id: "\(isNetEaseAuthorized)-\(netEaseStore?.webAccountStore.isSignedIn ?? false)") {
+            if let netEaseStore, netEaseStore.isAuthorized, netEaseStore.webAccountStore.isSignedIn {
+                await netEaseStore.webAccountStore.loadCreatedPlaylistsIfNeeded()
+            }
+        }
+        .alert("操作失败", isPresented: $trackActions.isShowingActionError) {
+            if trackActions.actionErrorNeedsWebLogin {
+                Button("重新扫码登录") {
+                    trackActions.actionErrorNeedsWebLogin = false
+                    promptLoginForPlaylist()
+                }
+            }
+            Button("确定", role: .cancel) {
+                trackActions.actionErrorNeedsWebLogin = false
+            }
+        } message: {
+            Text(trackActions.actionErrorMessage)
         }
         .onChange(of: activePanel) { _, newPanel in
             if newPanel != .none {
@@ -173,7 +192,10 @@ struct NowPlayingView: View {
     }
 
     private func immersiveQueuePanel(horizontalInset: CGFloat) -> some View {
-        QueueListView(
+        let isSignedIn = isWebSignedIn
+        let playlists = targetPlaylists
+
+        return QueueListView(
             tracks: store.queue,
             totalTrackCount: store.queueTotalCount,
             currentTrackNumber: store.nowPlaying.trackNumber,
@@ -193,6 +215,22 @@ struct NowPlayingView: View {
             onRemoveTrack: { track in
                 store.removeQueueTrack(track)
             },
+            isTrackLiked: { track in
+                isQueueTrackLiked(track)
+            },
+            canToggleLike: { track in
+                canToggleLikeQueueTrack(track)
+            },
+            onToggleLike: (netEaseStore?.isAuthorized == true && store.selectedSpeaker != nil) ? { track in
+                toggleLikeQueueTrack(track)
+            } : nil,
+            targetPlaylists: playlists,
+            onAddToPlaylist: (isNetEaseAuthorized && isSignedIn && netEaseStore != nil) ? { track, playlist in
+                addQueueTrackToPlaylist(track, playlist: playlist)
+            } : nil,
+            onPromptLoginForPlaylist: (isNetEaseAuthorized && !isSignedIn && netEaseStore != nil) ? {
+                promptLoginForPlaylist()
+            } : nil,
             onOpenAlbum: canResolveQueueMetadataLinks ? { track in
                 openQueueMetadataLink(for: track, target: .album)
             } : nil,
@@ -335,23 +373,225 @@ struct NowPlayingView: View {
         )
     }
 
-    private var immersiveTrackMetadata: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(store.nowPlaying.title)
-                .font(.title2.weight(.bold).width(.expanded))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .help(store.nowPlaying.title)
+    private var isNetEaseAuthorized: Bool {
+        netEaseStore?.isAuthorized == true
+    }
 
-            if !store.nowPlaying.artist.isEmpty {
-                Text(store.nowPlaying.artist)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+    private var isWebSignedIn: Bool {
+        isNetEaseAuthorized && netEaseStore?.webAccountStore.isSignedIn == true
+    }
+
+    private var targetPlaylists: [NetEaseWebPlaylist] {
+        guard isWebSignedIn, let netEaseStore else { return [] }
+        return netEaseStore.webTargetPlaylists()
+    }
+
+    private var nowPlayingResourceURI: String {
+        let direct = store.nowPlaying.resourceURI.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !direct.isEmpty {
+            return direct
+        }
+        return store.queue.first(where: { $0.position == store.nowPlaying.trackNumber })?.resourceURI ?? ""
+    }
+
+    private var nowPlayingSMAPITrackID: String? {
+        NetEaseMusicStore.smapiTrackID(fromResourceURI: nowPlayingResourceURI)
+    }
+
+    private var nowPlayingNetEaseItem: MusicServiceItem? {
+        guard let smapiID = nowPlayingSMAPITrackID else { return nil }
+        return store.nowPlaying.asMusicServiceItem(id: smapiID)
+    }
+
+    private var isNowPlayingLiked: Bool {
+        guard let netEaseStore, let item = nowPlayingNetEaseItem else { return false }
+        return netEaseStore.isTrackLiked(item)
+    }
+
+    private var canToggleLikeNowPlaying: Bool {
+        store.nowPlaying.hasPlayableTrack
+            && store.selectedSpeaker != nil
+            && netEaseStore?.isAuthorized == true
+            && nowPlayingNetEaseItem != nil
+    }
+
+    private var canAddNowPlayingToPlaylist: Bool {
+        store.nowPlaying.hasPlayableTrack && isNetEaseAuthorized
+    }
+
+    private func toggleLikeNowPlaying() {
+        guard let netEaseStore,
+              let speaker = store.selectedSpeaker,
+              let item = nowPlayingNetEaseItem else {
+            return
+        }
+        trackActions.toggleLike(
+            for: item,
+            netEaseStore: netEaseStore,
+            speaker: speaker,
+            toastStore: toastStore
+        )
+    }
+
+    private func addNowPlayingToPlaylist(_ playlist: NetEaseWebPlaylist) {
+        guard let netEaseStore, store.nowPlaying.hasPlayableTrack else { return }
+        let item = store.nowPlaying.asMusicServiceItem(id: nowPlayingSMAPITrackID ?? "")
+        trackActions.addTrackToWebPlaylist(
+            item,
+            playlist: playlist,
+            netEaseStore: netEaseStore,
+            toastStore: toastStore
+        )
+    }
+
+    private func netEaseItem(for track: QueueTrack) -> MusicServiceItem? {
+        guard let smapiID = NetEaseMusicStore.smapiTrackID(fromResourceURI: track.resourceURI) else {
+            return nil
+        }
+        return track.asMusicServiceItem(id: smapiID)
+    }
+
+    private func isQueueTrackLiked(_ track: QueueTrack) -> Bool {
+        guard let netEaseStore, let item = netEaseItem(for: track) else { return false }
+        return netEaseStore.isTrackLiked(item)
+    }
+
+    private func canToggleLikeQueueTrack(_ track: QueueTrack) -> Bool {
+        store.selectedSpeaker != nil
+            && netEaseStore?.isAuthorized == true
+            && netEaseItem(for: track) != nil
+    }
+
+    private func toggleLikeQueueTrack(_ track: QueueTrack) {
+        guard let netEaseStore,
+              let speaker = store.selectedSpeaker,
+              let item = netEaseItem(for: track) else {
+            return
+        }
+        trackActions.toggleLike(
+            for: item,
+            netEaseStore: netEaseStore,
+            speaker: speaker,
+            toastStore: toastStore
+        )
+    }
+
+    private func addQueueTrackToPlaylist(_ track: QueueTrack, playlist: NetEaseWebPlaylist) {
+        guard let netEaseStore else { return }
+        let smapiID = NetEaseMusicStore.smapiTrackID(fromResourceURI: track.resourceURI) ?? ""
+        let item = track.asMusicServiceItem(id: smapiID)
+        trackActions.addTrackToWebPlaylist(
+            item,
+            playlist: playlist,
+            netEaseStore: netEaseStore,
+            toastStore: toastStore
+        )
+    }
+
+    private func promptLoginForPlaylist() {
+        guard let netEaseStore, netEaseStore.isAuthorized else { return }
+        onDismiss?()
+        netEaseStore.webAccountStore.isShowingLoginSheet = true
+    }
+
+    private var immersiveTrackMetadata: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(store.nowPlaying.title)
+                    .font(.title2.weight(.bold).width(.expanded))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .help(store.nowPlaying.artist)
+                    .help(store.nowPlaying.title)
+
+                if !store.nowPlaying.artist.isEmpty {
+                    Text(store.nowPlaying.artist)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .help(store.nowPlaying.artist)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if isNetEaseAuthorized {
+                immersiveTrackActionButtons
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var immersiveTrackActionButtons: some View {
+        let likeDescriptor = MediaAction.toggleLike(isLiked: isNowPlayingLiked)
+        let addDescriptor = isWebSignedIn ? MediaAction.addToPlaylist : MediaAction.addToPlaylistPrompt
+
+        return HStack(spacing: 8) {
+            Button(
+                likeDescriptor.title,
+                systemImage: isNowPlayingLiked ? "heart.fill" : "heart"
+            ) {
+                toggleLikeNowPlaying()
+            }
+            .contentTransition(.symbolEffect(.replace.magic(fallback: .downUp), options: .speed(2.0)))
+            .animation(.default, value: isNowPlayingLiked)
+            .buttonStyle(
+                .roundedSquareIcon(
+                    tone: .immersive,
+                    shape: immersiveButtonShape,
+                    containerSize: 44,
+                    symbolSize: 20,
+                    isSelected: isNowPlayingLiked
+                )
+            )
+            .disabled(!canToggleLikeNowPlaying)
+            #if os(macOS)
+            .help(likeDescriptor.title)
+            #endif
+
+            if isWebSignedIn {
+                Menu {
+                    if targetPlaylists.isEmpty {
+                        Text("暂无自建歌单")
+                    } else {
+                        ForEach(targetPlaylists) { playlist in
+                            Button(playlist.name) {
+                                addNowPlayingToPlaylist(playlist)
+                            }
+                        }
+                    }
+                } label: {
+                    Label(addDescriptor.title, systemImage: "plus")
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(
+                    .roundedSquareIcon(
+                        tone: .immersive,
+                        shape: immersiveButtonShape,
+                        containerSize: 44,
+                        symbolSize: 20
+                    )
+                )
+                .disabled(!canAddNowPlayingToPlaylist)
+                #if os(macOS)
+                .help(addDescriptor.title)
+                #endif
+            } else {
+                Button(addDescriptor.title, systemImage: "plus") {
+                    promptLoginForPlaylist()
+                }
+                .buttonStyle(
+                    .roundedSquareIcon(
+                        tone: .immersive,
+                        shape: immersiveButtonShape,
+                        containerSize: 44,
+                        symbolSize: 20
+                    )
+                )
+                .disabled(!canAddNowPlayingToPlaylist)
+                #if os(macOS)
+                .help(addDescriptor.title)
+                #endif
+            }
+        }
     }
 
     private var immersiveButtonShape: RoundedSquareIconButtonStyle.ButtonShape {
@@ -566,6 +806,7 @@ struct NowPlayingView: View {
                 get: { store.volume },
                 set: { store.updateVolume($0) }
             ),
+            isMuted: store.isMuted,
             onToggleMute: {
                 store.toggleMute()
             },
@@ -823,6 +1064,7 @@ private struct ImmersiveFlowingBackdrop: View {
 
 private struct ImmersiveVolumeSliderRow: View {
     @Binding var volume: Double
+    let isMuted: Bool
     let onToggleMute: () -> Void
     let onEditingChanged: (Bool) -> Void
 
@@ -855,17 +1097,20 @@ private struct ImmersiveVolumeSliderRow: View {
             Button {
                 onToggleMute()
             } label: {
-                Label(volume < 1 ? String(localized: "取消静音") : String(localized: "静音"), systemImage: volume < 1 ? "speaker.slash.fill" : "speaker.fill")
+                let showsMutedIcon = isMuted || volume <= 0
+                Label(isMuted ? String(localized: "取消静音") : String(localized: "静音"), systemImage: showsMutedIcon ? "speaker.slash.fill" : "speaker.fill")
                     .labelStyle(.iconOnly)
                     .font(.system(size: iconSymbolSize, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.72))
                     .contentTransition(.symbolEffect(.replace.magic(fallback: .downUp), options: .speed(2.0)))
-                    .animation(.default, value: volume < 1)
+                    .animation(.default, value: showsMutedIcon)
                     .frame(width: iconContainerSize, height: iconContainerSize)
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .help(volume < 1 ? String(localized: "静音：开（⌥⌘↓）") : String(localized: "静音：关（⌥⌘↓）"))
+            #if os(macOS)
+            .help(isMuted ? String(localized: "静音：开（⌥⌘↓）") : String(localized: "静音：关（⌥⌘↓）"))
+            #endif
 
             Slider(value: $volume, in: 0...100) { editing in
                 onEditingChanged(editing)

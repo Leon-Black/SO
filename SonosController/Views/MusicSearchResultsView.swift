@@ -11,11 +11,7 @@ struct MusicSearchResultsView: View {
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
 
     @State private var selectedCategoryID: String? = nil
-    @State private var isShowingActionError = false
-    @State private var actionErrorMessage = ""
-    @State private var actionErrorNeedsWebLogin = false
-    @State private var resolvingLinkTask: Task<Void, Never>?
-    @State private var resolvingLinkToastID: UUID?
+    @State private var trackActions = NetEaseTrackActionCoordinator()
     @Environment(ToastStore.self) private var toastStore: ToastStore?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -135,18 +131,13 @@ struct MusicSearchResultsView: View {
             _ = await webPlaylistsLoad
         }
         .netEaseActionErrorAlert(
-            isPresented: $isShowingActionError,
-            message: actionErrorMessage,
-            needsWebLogin: $actionErrorNeedsWebLogin,
+            isPresented: $trackActions.isShowingActionError,
+            message: trackActions.actionErrorMessage,
+            needsWebLogin: $trackActions.actionErrorNeedsWebLogin,
             webAccountStore: netEaseStore.webAccountStore
         )
         .onDisappear {
-            resolvingLinkTask?.cancel()
-            resolvingLinkTask = nil
-            if let resolvingLinkToastID {
-                toastStore?.dismiss(id: resolvingLinkToastID)
-                self.resolvingLinkToastID = nil
-            }
+            trackActions.cancelPendingLinkResolution(toastStore: toastStore)
         }
         .onChange(of: query) {
             selectedCategoryID = nil
@@ -283,148 +274,50 @@ struct MusicSearchResultsView: View {
             isLiked: netEaseStore.isTrackLiked(item),
             onToggleLike: (!item.isContainer && speaker != nil) ? { track in
                 guard let speaker else { return }
-                toggleLike(for: track, using: speaker)
+                trackActions.toggleLike(
+                    for: track,
+                    netEaseStore: netEaseStore,
+                    speaker: speaker,
+                    toastStore: toastStore
+                )
             } : nil,
             targetPlaylists: targetPlaylists,
             onAddToPlaylist: (!item.isContainer && netEaseStore.webAccountStore.isSignedIn) ? { track, playlist in
-                addTrackToWebPlaylist(track, playlist: playlist)
+                trackActions.addTrackToWebPlaylist(
+                    track,
+                    playlist: playlist,
+                    netEaseStore: netEaseStore,
+                    toastStore: toastStore
+                )
             } : nil,
             onPromptLoginForPlaylist: (!item.isContainer && !netEaseStore.webAccountStore.isSignedIn) ? {
                 netEaseStore.webAccountStore.isShowingLoginSheet = true
             } : nil,
             onOpenAlbum: speaker.map { currentSpeaker in
                 { track in
-                    openMetadataLink(for: track, target: .album, using: currentSpeaker)
+                    trackActions.openMetadataLink(
+                        for: track,
+                        target: .album,
+                        netEaseStore: netEaseStore,
+                        speaker: currentSpeaker,
+                        toastStore: toastStore,
+                        onOpenItem: onOpenItem
+                    )
                 }
             },
             onOpenArtist: speaker.map { currentSpeaker in
                 { track, artistName in
-                    openMetadataLink(for: track, target: .artist(name: artistName), using: currentSpeaker)
-                }
-            }
-        )
-    }
-
-    private func toggleLike(
-        for track: MusicServiceItem,
-        using speaker: SonosSpeaker
-    ) {
-        let targetLiked = !netEaseStore.isTrackLiked(track)
-        toastStore?.showLoading(
-            targetLiked
-                ? String(localized: "正在将「\(track.title)」加入“我喜爱的歌曲”…")
-                : String(localized: "正在将「\(track.title)」移出“我喜爱的歌曲”…")
-        )
-
-        Task {
-            do {
-                try await netEaseStore.setTrackLiked(targetLiked, track: track, using: speaker)
-                toastStore?.show(
-                    targetLiked
-                        ? String(localized: "已将「\(track.title)」加入“我喜爱的歌曲”")
-                        : String(localized: "已将「\(track.title)」移出“我喜爱的歌曲”"),
-                    style: .favorite
-                )
-            } catch where error.isCancellation {
-                return
-            } catch {
-                toastStore?.showError(error.localizedDescription)
-            }
-        }
-    }
-
-    private func addTrackToWebPlaylist(
-        _ track: MusicServiceItem,
-        playlist: NetEaseWebPlaylist
-    ) {
-        let toastID = toastStore?.showLoading(
-            String(localized: "正在将「\(track.title)」添加到「\(playlist.name)」…")
-        )
-
-        Task {
-            do {
-                try await netEaseStore.addTrack(track, toWebPlaylist: playlist)
-                toastStore?.showSuccess(
-                    String(localized: "已将「\(track.title)」添加到「\(playlist.name)」")
-                )
-            } catch NetEaseWebClientError.trackAlreadyInPlaylist {
-                toastStore?.showInfo(
-                    NetEaseWebClientError.trackAlreadyInPlaylist.localizedDescription
-                )
-            } catch NetEaseWebClientError.sessionExpired {
-                toastStore?.dismiss(id: toastID)
-                actionErrorNeedsWebLogin = true
-                actionErrorMessage = NetEaseWebClientError.sessionExpired.localizedDescription
-                isShowingActionError = true
-            } catch where error.isCancellation {
-                toastStore?.dismiss(id: toastID)
-            } catch {
-                toastStore?.showError(error.localizedDescription)
-            }
-        }
-    }
-
-    private func openMetadataLink(
-        for track: MusicServiceItem,
-        target: MusicServiceLinkTarget,
-        using speaker: SonosSpeaker
-    ) {
-        if let direct = netEaseStore.directDestinationItem(for: track, target: target) {
-            onOpenItem(direct)
-            return
-        }
-
-        resolvingLinkTask?.cancel()
-        if let resolvingLinkToastID {
-            toastStore?.dismiss(id: resolvingLinkToastID)
-            self.resolvingLinkToastID = nil
-        }
-
-        let label = target.displayLabel
-        let displayName: String = switch target {
-        case .album: track.album
-        case .artist(let name): name
-        }
-        let loadingMessage = displayName.isEmpty
-            ? String(localized: "正在查找\(label)…")
-            : String(localized: "正在查找\(label)「\(displayName)」…")
-        let toastID = toastStore?.showLoading(loadingMessage)
-        resolvingLinkToastID = toastID
-
-        resolvingLinkTask = Task {
-            do {
-                let destination = try await netEaseStore.resolveDestinationItem(
-                    for: track,
-                    target: target,
-                    using: speaker
-                )
-                guard !Task.isCancelled else { return }
-                if let destination {
-                    toastStore?.dismiss(id: toastID)
-                    if resolvingLinkToastID == toastID {
-                        resolvingLinkToastID = nil
-                    }
-                    onOpenItem(destination)
-                } else {
-                    if resolvingLinkToastID == toastID {
-                        resolvingLinkToastID = nil
-                    }
-                    toastStore?.showInfo(
-                        displayName.isEmpty
-                            ? String(localized: "未找到对应的\(label)页面。")
-                            : String(localized: "未找到\(label)「\(displayName)」。")
+                    trackActions.openMetadataLink(
+                        for: track,
+                        target: .artist(name: artistName),
+                        netEaseStore: netEaseStore,
+                        speaker: currentSpeaker,
+                        toastStore: toastStore,
+                        onOpenItem: onOpenItem
                     )
                 }
-            } catch where error.isCancellation {
-                return
-            } catch {
-                guard !Task.isCancelled else { return }
-                if resolvingLinkToastID == toastID {
-                    resolvingLinkToastID = nil
-                }
-                toastStore?.showError(error.localizedDescription)
             }
-        }
+        )
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 enum MusicServiceClientError: LocalizedError, Sendable {
     case invalidEndpoint
@@ -31,7 +32,18 @@ enum MusicServiceAuthPollResult: Sendable {
 
 struct MusicServiceBrowseResult: Sendable {
     let items: [MusicServiceItem]
+    let relatedActions: [MusicServiceRelatedAction]
     let refreshedCredentials: MusicServiceCredentials?
+
+    init(
+        items: [MusicServiceItem],
+        relatedActions: [MusicServiceRelatedAction] = [],
+        refreshedCredentials: MusicServiceCredentials?
+    ) {
+        self.items = items
+        self.relatedActions = relatedActions
+        self.refreshedCredentials = refreshedCredentials
+    }
 }
 
 struct MusicServiceRateResult: Sendable {
@@ -41,6 +53,10 @@ struct MusicServiceRateResult: Sendable {
 }
 
 struct SonosMusicServiceClient: Sendable {
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.leon.sonoscontroller",
+        category: "SonosMusicService"
+    )
     private let namespace = "http://www.sonos.com/Services/1.1"
     private let defaultDeviceID = "00-0E-58-00-00-01:1"
     private let xmlParser = SonosXMLParser()
@@ -255,7 +271,7 @@ struct SonosMusicServiceClient: Sendable {
         credentials: MusicServiceCredentials
     ) async throws -> (categories: [MusicServiceSearchCategory], refreshedCredentials: MusicServiceCredentials?) {
         #if DEBUG
-        print("===== 网易云服务描述: id=\(service.id), presentationMapURI=\(service.presentationMapURI ?? "nil"), stringsURI=\(service.stringsURI ?? "nil"), manifestURI=\(service.manifestURI ?? "nil") =====")
+        Self.logger.debug("网易云服务描述: id=\(service.id, privacy: .public), presentationMapURI=\(service.presentationMapURI ?? "nil", privacy: .public), stringsURI=\(service.stringsURI ?? "nil", privacy: .public), manifestURI=\(service.manifestURI ?? "nil", privacy: .public)")
         #endif
 
         var resolvedMapURI = service.presentationMapURI
@@ -266,9 +282,7 @@ struct SonosMusicServiceClient: Sendable {
             do {
                 let manifestText = try await fetchTextWithHTTPSFallback(from: manifestURI)
                 #if DEBUG
-                print("===== 网易云 Manifest 原始返回 =====")
-                print(manifestText)
-                print("===== 网易云 Manifest 原始返回结束 =====")
+                Self.logger.debug("网易云 Manifest 原始返回:\n\(manifestText, privacy: .private)")
                 #endif
 
                 if let manifestData = manifestText.data(using: .utf8),
@@ -281,9 +295,7 @@ struct SonosMusicServiceClient: Sendable {
                     }
                 }
             } catch {
-                #if DEBUG
-                print("===== 下载网易云 Manifest 失败: \(error.localizedDescription) =====")
-                #endif
+                Self.logger.warning("下载网易云 Manifest 失败: \(error.localizedDescription, privacy: .public)")
             }
         }
 
@@ -292,9 +304,7 @@ struct SonosMusicServiceClient: Sendable {
             do {
                 let mapXML = try await fetchTextWithHTTPSFallback(from: mapURI)
                 #if DEBUG
-                print("===== 网易云 PresentationMap 原始返回 =====")
-                print(mapXML)
-                print("===== 网易云 PresentationMap 原始返回结束 =====")
+                Self.logger.debug("网易云 PresentationMap 原始返回:\n\(mapXML, privacy: .private)")
                 #endif
 
                 var stringsXML: String?
@@ -307,15 +317,14 @@ struct SonosMusicServiceClient: Sendable {
                     stringsXML: stringsXML
                 )
                 #if DEBUG
-                print("===== 解析出的网易云搜索分类: \(parsedCategories.map { "\($0.title)(\($0.id))" }) =====")
+                let summary = parsedCategories.map { "\($0.title)(\($0.id))" }.joined(separator: ", ")
+                Self.logger.debug("解析出的网易云搜索分类: [\(summary, privacy: .public)]")
                 #endif
                 if !parsedCategories.isEmpty {
                     return (parsedCategories, nil)
                 }
             } catch {
-                #if DEBUG
-                print("===== 下载网易云 PresentationMap 失败: \(error.localizedDescription) =====")
-                #endif
+                Self.logger.warning("下载网易云 PresentationMap 失败: \(error.localizedDescription, privacy: .public)")
             }
         }
 
@@ -421,6 +430,58 @@ struct SonosMusicServiceClient: Sendable {
         )
     }
 
+    /// 执行扩展信息返回的 `simpleHttpRequestAction` 关联动作（如网易云音质切换）。
+    func executeRelatedAction(
+        _ action: MusicServiceRelatedAction,
+        service: MusicServiceDescriptor,
+        credentials: MusicServiceCredentials
+    ) async throws -> MusicServiceCredentials? {
+        guard let rawURL = action.httpURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawURL.isEmpty,
+              let url = normalizeAuthorizationURL(rawURL) ?? URL(string: rawURL) else {
+            throw MusicServiceClientError.invalidEndpoint
+        }
+
+        let resolved = await credentialCoordinator.effectiveCredentials(for: credentials)
+        let effectiveCredentials = resolved.credentials
+
+        var request = URLRequest(url: url)
+        let method = action.httpMethod.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        request.httpMethod = method.isEmpty ? "GET" : method
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(
+            "Linux UPnP/1.0 Sonos/80.0 (ICRU_iPhone15,2)",
+            forHTTPHeaderField: "User-Agent"
+        )
+        for header in action.httpHeaders where !header.name.isEmpty {
+            if header.name.caseInsensitiveCompare("Authorization") != .orderedSame {
+                request.setValue(header.value, forHTTPHeaderField: header.name)
+            }
+        }
+        if !effectiveCredentials.authToken.isEmpty {
+            request.setValue("Bearer \(effectiveCredentials.authToken)", forHTTPHeaderField: "Authorization")
+        }
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw MusicServiceClientError.invalidResponse
+        }
+        let body = String(data: data, encoding: .utf8) ?? ""
+        #if DEBUG
+        Self.logger.debug("执行关联动作 [\(action.title, privacy: .public)] -> HTTP \(http.statusCode, privacy: .public): \(body, privacy: .private)")
+        #endif
+
+        guard (200...299).contains(http.statusCode) else {
+            if http.statusCode == 401 || http.statusCode == 403 {
+                throw MusicServiceClientError.authenticationRequired
+            }
+            let message = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw MusicServiceClientError.serverFault(message.isEmpty ? "HTTP \(http.statusCode)" : message)
+        }
+
+        return effectiveCredentials != credentials ? effectiveCredentials : nil
+    }
+
     private func isSOAPFaultResponse(_ response: (statusCode: Int, body: String)) -> Bool {
         if !(200...299).contains(response.statusCode) {
             return true
@@ -429,10 +490,34 @@ struct SonosMusicServiceClient: Sendable {
             || xmlParser.extractTagValue("faultstring", from: response.body) != nil
     }
 
+    private func faultDiagnosticText(from body: String) -> String {
+        let fields = [
+            xmlParser.extractTagValue("faultcode", from: body),
+            xmlParser.extractTagValue("faultstring", from: body),
+            xmlParser.extractTagValue("ExceptionInfo", from: body)
+        ].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return fields.joined(separator: " ")
+    }
+
+    private func isTokenRefreshFault(_ body: String) -> Bool {
+        let diagnostic = faultDiagnosticText(from: body)
+        if diagnostic.contains("TokenRefreshRequired") {
+            return true
+        }
+        let hasAuthToken = xmlParser.extractTagValue("authToken", from: body)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty == false
+        return hasAuthToken && (
+            diagnostic.contains("Token")
+                || xmlParser.extractTagValue("refreshAuthTokenResult", from: body) != nil
+        )
+    }
+
     private func isAuthenticationErrorFault(_ body: String) -> Bool {
-        body.contains("AuthTokenExpired")
-            || body.contains("LoginUnauthorized")
-            || body.contains("LoginInvalid")
+        let diagnostic = faultDiagnosticText(from: body)
+        return diagnostic.contains("AuthTokenExpired")
+            || diagnostic.contains("LoginUnauthorized")
+            || diagnostic.contains("LoginInvalid")
     }
 
     private func executeAuthenticatedRateRequest(
@@ -442,7 +527,9 @@ struct SonosMusicServiceClient: Sendable {
         logContext: String,
         allowTokenRefresh: Bool
     ) async throws -> MusicServiceRateResult {
-        let effectiveCredentials = await credentialCoordinator.effectiveCredentials(for: credentials)
+        let resolved = await credentialCoordinator.effectiveCredentials(for: credentials)
+        let effectiveCredentials = resolved.credentials
+        let loginGeneration = resolved.generation
         let headerXML = """
         <ns:credentials>
             <ns:deviceId>\(escapeXML(effectiveCredentials.deviceID))</ns:deviceId>
@@ -463,7 +550,7 @@ struct SonosMusicServiceClient: Sendable {
         )
 
         let isFault = isSOAPFaultResponse(response)
-        if isFault, response.body.contains("TokenRefreshRequired"), allowTokenRefresh {
+        if isFault, isTokenRefreshFault(response.body), allowTokenRefresh {
             let newToken = xmlParser.extractTagValue("authToken", from: response.body)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let newKey = xmlParser.extractTagValue("privateKey", from: response.body)?
@@ -479,11 +566,14 @@ struct SonosMusicServiceClient: Sendable {
                 authToken: newToken,
                 privateKey: newKey.isEmpty ? effectiveCredentials.privateKey : newKey
             )
-            // 先串行协调并第一时间落盘持久化，防止并发覆盖或重试网络抖动导致新令牌丢失
-            let persistedCredentials = await credentialCoordinator.commitRefreshedCredentials(
+            // 先串行协调并核对登录代数，防止退出登录后旧在途请求把新令牌重新写回钥匙串
+            guard let persistedCredentials = await credentialCoordinator.commitRefreshedCredentials(
                 candidateCredentials,
-                replacing: effectiveCredentials
-            )
+                replacing: effectiveCredentials,
+                expectedGeneration: loginGeneration
+            ) else {
+                throw MusicServiceClientError.authenticationRequired
+            }
 
             let retried = try await executeAuthenticatedRateRequest(
                 service: service,
@@ -507,9 +597,7 @@ struct SonosMusicServiceClient: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines),
            !fault.isEmpty {
             #if DEBUG
-            print("===== 网易云原始返回(Fault) \(logContext) =====")
-            print(response.body)
-            print("===== 网易云原始返回结束 \(logContext) =====")
+            Self.logger.debug("网易云原始返回(Fault) \(logContext, privacy: .public):\n\(response.body, privacy: .private)")
             #endif
             throw MusicServiceClientError.serverFault(fault)
         }
@@ -520,9 +608,7 @@ struct SonosMusicServiceClient: Sendable {
         }
 
         #if DEBUG
-        print("===== 网易云原始返回 \(logContext) =====")
-        print(response.body)
-        print("===== 网易云原始返回结束 \(logContext) =====")
+        Self.logger.debug("网易云原始返回 \(logContext, privacy: .public):\n\(response.body, privacy: .private)")
         #endif
 
         let shouldSkipRaw = xmlParser.extractTagValue("shouldSkip", from: response.body)?
@@ -545,7 +631,9 @@ struct SonosMusicServiceClient: Sendable {
         logContext: String,
         allowTokenRefresh: Bool
     ) async throws -> MusicServiceBrowseResult {
-        let effectiveCredentials = await credentialCoordinator.effectiveCredentials(for: credentials)
+        let resolved = await credentialCoordinator.effectiveCredentials(for: credentials)
+        let effectiveCredentials = resolved.credentials
+        let loginGeneration = resolved.generation
         let headerXML = """
         <ns:credentials>
             <ns:deviceId>\(escapeXML(effectiveCredentials.deviceID))</ns:deviceId>
@@ -566,7 +654,7 @@ struct SonosMusicServiceClient: Sendable {
         )
 
         let isFault = isSOAPFaultResponse(response)
-        if isFault, response.body.contains("TokenRefreshRequired"), allowTokenRefresh {
+        if isFault, isTokenRefreshFault(response.body), allowTokenRefresh {
             let newToken = xmlParser.extractTagValue("authToken", from: response.body)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let newKey = xmlParser.extractTagValue("privateKey", from: response.body)?
@@ -582,11 +670,14 @@ struct SonosMusicServiceClient: Sendable {
                 authToken: newToken,
                 privateKey: newKey.isEmpty ? effectiveCredentials.privateKey : newKey
             )
-            // 先串行协调并第一时间落盘持久化，防止并发覆盖或重试网络抖动导致新令牌丢失
-            let persistedCredentials = await credentialCoordinator.commitRefreshedCredentials(
+            // 先串行协调并核对登录代数，防止退出登录后旧在途请求把新令牌重新写回钥匙串
+            guard let persistedCredentials = await credentialCoordinator.commitRefreshedCredentials(
                 candidateCredentials,
-                replacing: effectiveCredentials
-            )
+                replacing: effectiveCredentials,
+                expectedGeneration: loginGeneration
+            ) else {
+                throw MusicServiceClientError.authenticationRequired
+            }
 
             let retried = try await executeAuthenticatedMetadataRequest(
                 service: service,
@@ -598,6 +689,7 @@ struct SonosMusicServiceClient: Sendable {
             )
             return MusicServiceBrowseResult(
                 items: retried.items,
+                relatedActions: retried.relatedActions,
                 refreshedCredentials: persistedCredentials
             )
         }
@@ -610,9 +702,7 @@ struct SonosMusicServiceClient: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines),
            !fault.isEmpty {
             #if DEBUG
-            print("===== 网易云原始返回(Fault) \(logContext) =====")
-            print(response.body)
-            print("===== 网易云原始返回结束 \(logContext) =====")
+            Self.logger.debug("网易云原始返回(Fault) \(logContext, privacy: .public):\n\(response.body, privacy: .private)")
             #endif
             throw MusicServiceClientError.serverFault(fault)
         }
@@ -623,14 +713,22 @@ struct SonosMusicServiceClient: Sendable {
         }
 
         #if DEBUG
-        print("===== 网易云原始返回 \(logContext) =====")
-        print(response.body)
-        print("===== 网易云原始返回结束 \(logContext) =====")
+        Self.logger.debug("网易云原始返回 \(logContext, privacy: .public):\n\(response.body, privacy: .private)")
         #endif
 
         let collector = SMAPIMetadataCollector()
-        let items = collector.parse(xml: response.body)
-        return MusicServiceBrowseResult(items: items, refreshedCredentials: effectiveCredentials != credentials ? effectiveCredentials : nil)
+        let parsed = collector.parseFull(xml: response.body)
+        #if DEBUG
+        if !parsed.relatedActions.isEmpty {
+            let actionSummary = parsed.relatedActions.map { "\($0.title) [\($0.actionType)] \($0.httpMethod) \($0.httpURL ?? "")" }.joined(separator: "; ")
+            Self.logger.debug("解析出关联动作 \(logContext, privacy: .public): \(actionSummary, privacy: .public)")
+        }
+        #endif
+        return MusicServiceBrowseResult(
+            items: parsed.items,
+            relatedActions: parsed.relatedActions,
+            refreshedCredentials: effectiveCredentials != credentials ? effectiveCredentials : nil
+        )
     }
 
     private func sendSMAPIRequest(
@@ -727,12 +825,31 @@ private final class SMAPIMetadataCollector: NSObject, XMLParserDelegate {
     private var dynamicPropertyValue = ""
     private var isFavoriteValue: Bool?
 
+    private var relatedActions: [MusicServiceRelatedAction] = []
+    private var seenActionKeys: Set<String> = []
+    private var insideRelatedActions = false
+    private var insideAction = false
+    private var insideHTTPHeader = false
+    private var actionID = ""
+    private var actionTitle = ""
+    private var actionType = ""
+    private var actionHTTPURL = ""
+    private var actionHTTPMethod = ""
+    private var actionRefreshOnSuccessText = ""
+    private var actionHeaders: [MusicServiceHTTPHeader] = []
+    private var currentHeaderName = ""
+    private var currentHeaderValue = ""
+
     func parse(xml: String) -> [MusicServiceItem] {
-        guard let data = xml.data(using: .utf8) else { return [] }
+        parseFull(xml: xml).items
+    }
+
+    func parseFull(xml: String) -> (items: [MusicServiceItem], relatedActions: [MusicServiceRelatedAction]) {
+        guard let data = xml.data(using: .utf8) else { return ([], []) }
         let parser = XMLParser(data: data)
         parser.delegate = self
         parser.parse()
-        return items
+        return (items, relatedActions)
     }
 
     func parser(
@@ -743,6 +860,25 @@ private final class SMAPIMetadataCollector: NSObject, XMLParserDelegate {
         attributes attributeDict: [String: String] = [:]
     ) {
         let localName = elementName.split(separator: ":").last.map(String.init) ?? elementName
+        if localName == "relatedActions" {
+            insideRelatedActions = true
+            return
+        }
+        if localName == "action" && insideRelatedActions {
+            resetCurrentAction()
+            insideAction = true
+            return
+        }
+        if localName == "httpHeader" && insideAction {
+            insideHTTPHeader = true
+            currentHeaderName = ""
+            currentHeaderValue = ""
+            return
+        }
+        if insideAction {
+            currentElement = localName
+            return
+        }
         if localName == "mediaCollection" {
             resetCurrent()
             insideCollection = true
@@ -769,6 +905,36 @@ private final class SMAPIMetadataCollector: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if insideAction {
+            if insideHTTPHeader {
+                switch currentElement {
+                case "header", "name":
+                    currentHeaderName += string
+                case "value":
+                    currentHeaderValue += string
+                default:
+                    break
+                }
+                return
+            }
+            switch currentElement {
+            case "id":
+                actionID += string
+            case "title":
+                actionTitle += string
+            case "actionType":
+                actionType += string
+            case "url":
+                actionHTTPURL += string
+            case "method":
+                actionHTTPMethod += string
+            case "refreshOnSuccess":
+                actionRefreshOnSuccessText += string
+            default:
+                break
+            }
+            return
+        }
         guard insideCollection || insideMediaMetadata else { return }
         if insideDynamicProperty {
             switch currentElement {
@@ -831,6 +997,26 @@ private final class SMAPIMetadataCollector: NSObject, XMLParserDelegate {
         qualifiedName qName: String?
     ) {
         let localName = elementName.split(separator: ":").last.map(String.init) ?? elementName
+        if localName == "httpHeader" && insideHTTPHeader {
+            let name = currentHeaderName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = currentHeaderValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty {
+                actionHeaders.append(MusicServiceHTTPHeader(name: name, value: value))
+            }
+            insideHTTPHeader = false
+            currentElement = ""
+            return
+        }
+        if localName == "action" && insideAction {
+            insideAction = false
+            appendCurrentAction()
+            currentElement = ""
+            return
+        }
+        if localName == "relatedActions" && insideRelatedActions {
+            insideRelatedActions = false
+            return
+        }
         if localName == "canPlay" {
             let cleaned = canPlayText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if cleaned == "true" || cleaned == "1" {
@@ -871,6 +1057,46 @@ private final class SMAPIMetadataCollector: NSObject, XMLParserDelegate {
         if localName == currentElement {
             currentElement = ""
         }
+    }
+
+    private func resetCurrentAction() {
+        actionID = ""
+        actionTitle = ""
+        actionType = ""
+        actionHTTPURL = ""
+        actionHTTPMethod = ""
+        actionRefreshOnSuccessText = ""
+        actionHeaders = []
+        currentHeaderName = ""
+        currentHeaderValue = ""
+        insideHTTPHeader = false
+        currentElement = ""
+    }
+
+    private func appendCurrentAction() {
+        let cleanedTitle = actionTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedID = actionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedType = actionType.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedURL = actionHTTPURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedMethod = actionHTTPMethod.trimmingCharacters(in: .whitespacesAndNewlines)
+        let refreshFlag = actionRefreshOnSuccessText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        let resolvedID = cleanedID.isEmpty ? (cleanedTitle.isEmpty ? cleanedURL : cleanedTitle) : cleanedID
+        guard !resolvedID.isEmpty else { return }
+        let dedupKey = "\(resolvedID)|\(cleanedURL)"
+        guard seenActionKeys.insert(dedupKey).inserted else { return }
+
+        relatedActions.append(
+            MusicServiceRelatedAction(
+                id: resolvedID,
+                title: cleanedTitle,
+                actionType: cleanedType,
+                httpURL: cleanedURL.isEmpty ? nil : cleanedURL,
+                httpMethod: cleanedMethod.isEmpty ? "GET" : cleanedMethod.uppercased(),
+                httpHeaders: actionHeaders,
+                refreshOnSuccess: refreshFlag == "true" || refreshFlag == "1"
+            )
+        )
     }
 
     private func resetCurrent() {
@@ -959,35 +1185,46 @@ private final class SMAPIMetadataCollector: NSObject, XMLParserDelegate {
 
 /// 串行协调多并发请求的音乐服务令牌刷新：
 /// - 防止并发请求各自刷新后按随机完成顺序互相覆盖钥匙串；
+/// - 通过按服务递增的登录代数防止退出登录后旧在途请求将新令牌重新写回钥匙串；
 /// - 收到新令牌后第一时间落盘持久化，避免自动重试因网络抖动失败而丢失新令牌。
 private actor CredentialRefreshCoordinator {
     private let keychainStore: KeychainCredentialStore
     private var latestByServiceID: [String: MusicServiceCredentials] = [:]
+    private var generationByServiceID: [String: UInt64] = [:]
 
     init(keychainStore: KeychainCredentialStore) {
         self.keychainStore = keychainStore
     }
 
     func seed(_ credentials: MusicServiceCredentials) {
+        generationByServiceID[credentials.serviceID, default: 0] &+= 1
         latestByServiceID[credentials.serviceID] = credentials
     }
 
     func clear(serviceID: String) {
+        generationByServiceID[serviceID, default: 0] &+= 1
         latestByServiceID.removeValue(forKey: serviceID)
     }
 
-    func effectiveCredentials(for incoming: MusicServiceCredentials) -> MusicServiceCredentials {
+    func effectiveCredentials(
+        for incoming: MusicServiceCredentials
+    ) -> (credentials: MusicServiceCredentials, generation: UInt64) {
+        let generation = generationByServiceID[incoming.serviceID, default: 0]
         if let existing = latestByServiceID[incoming.serviceID] {
-            return existing
+            return (existing, generation)
         }
         latestByServiceID[incoming.serviceID] = incoming
-        return incoming
+        return (incoming, generation)
     }
 
     func commitRefreshedCredentials(
         _ candidate: MusicServiceCredentials,
-        replacing used: MusicServiceCredentials
-    ) -> MusicServiceCredentials {
+        replacing used: MusicServiceCredentials,
+        expectedGeneration: UInt64
+    ) -> MusicServiceCredentials? {
+        guard generationByServiceID[used.serviceID, default: 0] == expectedGeneration else {
+            return nil
+        }
         if let existing = latestByServiceID[used.serviceID], existing != used {
             return existing
         }

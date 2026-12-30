@@ -6,11 +6,20 @@ struct RoundedSquareIconButtonStyle: ButtonStyle {
     enum Metrics {
         static let size: CGFloat = 48
         static let cornerRadius: CGFloat = 14
-        static let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        static let minCornerRadius: CGFloat = 6
         static let defaultSymbolSize: CGFloat = 16
         static let disabledOpacity: Double = 0.45
         static let pressedScale: CGFloat = 0.94
         static let pressAnimation: Animation = .easeOut(duration: 0.14)
+
+        /// 按按钮容器尺寸以 48→14 为基准等比缩放并向下取整，确保不同尺寸的圆角方形按钮比例协调。
+        static func cornerRadius(for containerSize: CGFloat) -> CGFloat {
+            max(minCornerRadius, floor(containerSize * (cornerRadius / size)))
+        }
+
+        static func shape(for containerSize: CGFloat) -> RoundedRectangle {
+            RoundedRectangle(cornerRadius: cornerRadius(for: containerSize), style: .continuous)
+        }
     }
 
     enum ButtonShape: Equatable {
@@ -123,7 +132,7 @@ private struct StyleBody: View {
     private var resolvedShape: AnyShape {
         switch shape {
         case .roundedSquare:
-            AnyShape(RoundedSquareIconButtonStyle.Metrics.shape)
+            AnyShape(RoundedSquareIconButtonStyle.Metrics.shape(for: containerSize))
         case .circle:
             AnyShape(Circle())
         }

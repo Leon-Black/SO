@@ -10,12 +10,34 @@ struct QueueListView: View {
     var onClearQueue: (() -> Void)? = nil
     var onMoveTracks: ((IndexSet, Int) -> Void)? = nil
     var onRemoveTrack: ((QueueTrack) -> Void)? = nil
+    var isTrackLiked: ((QueueTrack) -> Bool)? = nil
+    var canToggleLike: ((QueueTrack) -> Bool)? = nil
+    var onToggleLike: ((QueueTrack) -> Void)? = nil
+    var targetPlaylists: [NetEaseWebPlaylist] = []
+    var onAddToPlaylist: ((QueueTrack, NetEaseWebPlaylist) -> Void)? = nil
+    var onPromptLoginForPlaylist: (() -> Void)? = nil
     var onOpenAlbum: ((QueueTrack) -> Void)? = nil
     var onOpenArtist: ((QueueTrack, String) -> Void)? = nil
 
     private var displayedTrackCount: Int {
         max(totalTrackCount ?? tracks.count, tracks.count)
     }
+
+    #if os(macOS)
+    private var contextMenuStateSignature: Int {
+        var hasher = Hasher()
+        hasher.combine(onToggleLike != nil)
+        hasher.combine(onAddToPlaylist != nil)
+        hasher.combine(onPromptLoginForPlaylist != nil)
+        hasher.combine(targetPlaylists.map(\.id))
+        for track in tracks {
+            hasher.combine(track.id)
+            hasher.combine(isTrackLiked?(track) ?? false)
+            hasher.combine(canToggleLike?(track) ?? false)
+        }
+        return hasher.finalize()
+    }
+    #endif
 
     var body: some View {
         Group {
@@ -84,6 +106,12 @@ struct QueueListView: View {
                 onSelectTrack: onSelectTrack,
                 onMoveTracks: onMoveTracks,
                 onRemoveTrack: onRemoveTrack,
+                isTrackLiked: isTrackLiked,
+                canToggleLike: canToggleLike,
+                onToggleLike: onToggleLike,
+                targetPlaylists: targetPlaylists,
+                onAddToPlaylist: onAddToPlaylist,
+                onPromptLoginForPlaylist: onPromptLoginForPlaylist,
                 onOpenAlbum: onOpenAlbum,
                 onOpenArtist: onOpenArtist
             )
@@ -99,6 +127,13 @@ struct QueueListView: View {
                 onSelectTrack: onSelectTrack,
                 onMoveTracks: onMoveTracks,
                 onRemoveTrack: onRemoveTrack,
+                isTrackLiked: isTrackLiked,
+                canToggleLike: canToggleLike,
+                onToggleLike: onToggleLike,
+                targetPlaylists: targetPlaylists,
+                onAddToPlaylist: onAddToPlaylist,
+                onPromptLoginForPlaylist: onPromptLoginForPlaylist,
+                contextMenuStateSignature: contextMenuStateSignature,
                 onOpenAlbum: onOpenAlbum,
                 onOpenArtist: onOpenArtist
             )

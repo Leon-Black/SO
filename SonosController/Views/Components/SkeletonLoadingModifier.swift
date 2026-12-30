@@ -2,11 +2,18 @@ import SwiftUI
 
 /// 为任意视图开启系统原生占位遮罩（Skeleton），并叠加适配深浅色模式与无障碍设置的轻量流光动画。
 private struct SkeletonLoadingModifier: ViewModifier {
+    private static let shimmerDuration: TimeInterval = 1.45
+
     let isActive: Bool
     let accessibilityLabel: String
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shimmerProgress: CGFloat = -1.0
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var animationStartDate: Date = .now
+
+    private var shouldPauseShimmer: Bool {
+        reduceMotion || scenePhase == .background
+    }
 
     func body(content: Content) -> some View {
         if isActive {
@@ -15,17 +22,8 @@ private struct SkeletonLoadingModifier: ViewModifier {
                 .allowsHitTesting(false)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(accessibilityLabel)
-                .task(id: reduceMotion) {
-                    shimmerProgress = -1.0
-                    guard !reduceMotion else { return }
-                    await Task.yield()
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.linear(duration: 1.45).repeatForever(autoreverses: false)) {
-                        shimmerProgress = 2.0
-                    }
-                }
-                .onDisappear {
-                    shimmerProgress = -1.0
+                .onAppear {
+                    animationStartDate = .now
                 }
         } else {
             content
@@ -38,20 +36,26 @@ private struct SkeletonLoadingModifier: ViewModifier {
             content
                 .opacity(0.75)
         } else {
-            content
-                .mask {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black.opacity(0.45), location: 0.0),
-                            .init(color: .black.opacity(0.45), location: 0.32),
-                            .init(color: .black.opacity(1.0), location: 0.5),
-                            .init(color: .black.opacity(0.45), location: 0.68),
-                            .init(color: .black.opacity(0.45), location: 1.0)
-                        ],
-                        startPoint: UnitPoint(x: shimmerProgress - 0.6, y: shimmerProgress - 0.3),
-                        endPoint: UnitPoint(x: shimmerProgress + 0.6, y: shimmerProgress + 0.3)
-                    )
-                }
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: shouldPauseShimmer)) { context in
+                let elapsed = max(0, context.date.timeIntervalSince(animationStartDate))
+                let phase = elapsed.truncatingRemainder(dividingBy: Self.shimmerDuration) / Self.shimmerDuration
+                let shimmerProgress = CGFloat(-1.0 + phase * 3.0)
+
+                content
+                    .mask {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black.opacity(0.45), location: 0.0),
+                                .init(color: .black.opacity(0.45), location: 0.32),
+                                .init(color: .black.opacity(1.0), location: 0.5),
+                                .init(color: .black.opacity(0.45), location: 0.68),
+                                .init(color: .black.opacity(0.45), location: 1.0)
+                            ],
+                            startPoint: UnitPoint(x: shimmerProgress - 0.6, y: shimmerProgress - 0.3),
+                            endPoint: UnitPoint(x: shimmerProgress + 0.6, y: shimmerProgress + 0.3)
+                        )
+                    }
+            }
         }
     }
 }

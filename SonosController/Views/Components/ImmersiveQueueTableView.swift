@@ -16,6 +16,12 @@ struct ImmersiveQueueTableView: UIViewRepresentable {
     let onSelectTrack: (QueueTrack) -> Void
     let onMoveTracks: ((IndexSet, Int) -> Void)?
     let onRemoveTrack: ((QueueTrack) -> Void)?
+    let isTrackLiked: ((QueueTrack) -> Bool)?
+    let canToggleLike: ((QueueTrack) -> Bool)?
+    let onToggleLike: ((QueueTrack) -> Void)?
+    let targetPlaylists: [NetEaseWebPlaylist]
+    let onAddToPlaylist: ((QueueTrack, NetEaseWebPlaylist) -> Void)?
+    let onPromptLoginForPlaylist: (() -> Void)?
     let onOpenAlbum: ((QueueTrack) -> Void)?
     let onOpenArtist: ((QueueTrack, String) -> Void)?
 
@@ -368,7 +374,8 @@ struct ImmersiveQueueTableView: UIViewRepresentable {
                     artist: track.artist,
                     album: track.album,
                     artworkURL: track.artworkURL,
-                    durationSeconds: track.durationSeconds
+                    durationSeconds: track.durationSeconds,
+                    resourceURI: track.resourceURI
                 )
             }
 
@@ -437,6 +444,13 @@ struct ImmersiveQueueTableView: UIViewRepresentable {
                     self?.parent.onSelectTrack(track)
                 },
                 onRemoveFromQueue: parent.onRemoveTrack.map { handler in { handler(track) } },
+                isLiked: parent.isTrackLiked?(track) ?? false,
+                onToggleLike: (parent.canToggleLike?(track) ?? false)
+                    ? parent.onToggleLike.map { handler in { handler(track) } }
+                    : nil,
+                targetPlaylists: parent.targetPlaylists,
+                onAddToPlaylist: parent.onAddToPlaylist.map { handler in { playlist in handler(track, playlist) } },
+                onPromptLoginForPlaylist: parent.onPromptLoginForPlaylist,
                 canOpenAlbum: track.hasAlbumLinkTarget,
                 onOpenAlbum: parent.onOpenAlbum.map { handler in { handler(track) } },
                 canOpenArtist: track.hasArtistLinkTarget,
