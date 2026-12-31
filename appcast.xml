@@ -3,6 +3,22 @@
     <channel>
         <title>SO!</title>
         <item>
+            <title>1.7.0</title>
+            <pubDate>Thu, 31 Dec 2026 19:27:00 +0800</pubDate>
+            <sparkle:version>7</sparkle:version>
+            <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>1.7.0（2026-12-31）</h3>
+<ul>
+<li>新增：歌词在前奏或长间奏期间展示呼吸进度指示。</li>
+<li>新增：支持在应用内删除网易云自建歌单。</li>
+<li>新增：在正在播放页点击音箱名称可切换显示其局域网地址。</li>
+<li>优化：正在播放页「添加到歌单」改为浮层列表选择自建歌单，并显示各歌单曲目数。</li>
+<li>优化：优化歌词滚动留白、逐字高亮与切换动效。</li>
+</ul>]]></description>
+            <enclosure url="https://github.com/Leon-Black/SO/releases/download/v1.7.0/SO-v1.7.0.zip" length="5623660" type="application/octet-stream" sparkle:edSignature="5oTSzdAaBO2vFok+b/pH8laM6R1K+zkKQCNSox5Hk5lODPNxnrQe4RZMQn8YGLqgfYqwEkhhXUaEQdUK9GdECQ=="/>
+        </item>
+        <item>
             <title>1.6.0</title>
             <pubDate>Wed, 30 Dec 2026 18:46:00 +0800</pubDate>
             <sparkle:version>6</sparkle:version>

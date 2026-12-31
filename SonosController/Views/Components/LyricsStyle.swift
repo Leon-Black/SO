@@ -139,14 +139,14 @@ struct LyricsStyle: Equatable {
 
     func topVerticalInset(containerHeight: CGFloat, isSynced: Bool) -> CGFloat {
         if isSynced {
-            return max(containerHeight * 0.28, skeletonVerticalPadding)
+            return max(containerHeight * 0.12, topEdgeFadeHeight)
         }
         return defaultVerticalPadding
     }
 
     func bottomVerticalInset(containerHeight: CGFloat, isSynced: Bool) -> CGFloat {
         if isSynced {
-            return max(containerHeight * 0.62, skeletonVerticalPadding)
+            return max(containerHeight * 0.78, skeletonVerticalPadding)
         }
         return defaultVerticalPadding
     }

@@ -1026,7 +1026,9 @@ private struct ImmersiveSpeakerLabel: View {
     var body: some View {
         Button {
             guard let speakerIPAddress, !speakerIPAddress.isEmpty else { return }
-            isShowingIPAddress.toggle()
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.1)) {
+                isShowingIPAddress.toggle()
+            }
         } label: {
             Label(displayedText, systemImage: "hifispeaker")
                 .font(.subheadline.weight(.medium))
@@ -1036,7 +1038,6 @@ private struct ImmersiveSpeakerLabel: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: isShowingIPAddress)
     }
 }
 

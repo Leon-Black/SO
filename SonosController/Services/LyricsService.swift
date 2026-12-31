@@ -396,7 +396,7 @@ actor LyricsService {
     // MARK: - Cache & Normalization
 
     private func makeCacheKey(for track: NowPlayingTrack) -> String {
-        let raw = "v3|\(normalizeText(track.title))|\(normalizeText(track.artist))|\(Int(track.durationSeconds.rounded()))"
+        let raw = "v4|\(normalizeText(track.title))|\(normalizeText(track.artist))|\(Int(track.durationSeconds.rounded()))"
         let digest = SHA256.hash(data: Data(raw.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }

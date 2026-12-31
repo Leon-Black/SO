@@ -263,10 +263,6 @@ struct LyricsView: View, Equatable {
             reduceMotion: reduceMotion
         )
 
-        let rippleDelay = (reduceMotion || isUserScrolling)
-            ? 0
-            : min(Double(distanceFromActive), 4) * 0.025
-
         let content = VStack(alignment: style.stackAlignment, spacing: style.translationSpacing) {
             LyricWaveText(
                 text: line.text,
@@ -304,7 +300,7 @@ struct LyricsView: View, Equatable {
             value: isActive
         )
         .animation(
-            reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.36).delay(rippleDelay),
+            reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.36),
             value: distanceFromActive
         )
         .animation(.easeOut(duration: 0.22), value: isUserScrolling)
