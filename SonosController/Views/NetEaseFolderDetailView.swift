@@ -213,7 +213,7 @@ struct NetEaseFolderDetailView: View {
                 if displayedItems.isEmpty && effectiveLoadPhase.showsSkeletonWhenEmpty {
                     LazyVStack(spacing: 0) {
                         ForEach(
-                            Array(MusicServiceItem.skeletonTracks(prefix: "skeleton-folder", count: 8).enumerated()),
+                            MusicServiceItem.skeletonTracks(prefix: "skeleton-folder", count: 8).enumerated(),
                             id: \.element.id
                         ) { index, item in
                             MediaTrackRowView(

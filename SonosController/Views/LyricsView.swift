@@ -9,7 +9,7 @@ struct LyricsView: View, Equatable {
     let onSeek: (Double) -> Void
     let onRetry: () -> Void
 
-    @AppStorage("showLyricsTranslation") private var showTranslation = true
+    @AppStorage(AppStorageKey.showLyricsTranslation) private var showTranslation = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isUserScrolling = false
     @State private var hoveredLineID: Int?
@@ -141,7 +141,7 @@ struct LyricsView: View, Equatable {
                     alignment: style.stackAlignment,
                     spacing: style.lineSpacing
                 ) {
-                    ForEach(Array(document.lines.enumerated()), id: \.element.id) { index, line in
+                    ForEach(document.lines.enumerated(), id: \.element.id) { index, line in
                         if let interlude = activeInterlude, interlude.nextLineIndex == index {
                             LyricInterludeDotsView(
                                 startTime: interlude.startTime,

@@ -10,7 +10,7 @@ struct LibraryView: View {
     var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
 
-    @AppStorage("librarySectionDisplayMode")
+    @AppStorage(AppStorageKey.librarySectionDisplayMode)
     private var displayMode: MediaSectionDisplayMode = .grid
 
     private var sections: [MediaGridSection] {

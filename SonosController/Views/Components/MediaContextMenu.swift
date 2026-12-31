@@ -323,7 +323,7 @@ struct MediaContextMenuContent: View {
     let items: [MediaContextMenuItem]
 
     var body: some View {
-        ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+        ForEach(items.enumerated(), id: \.offset) { index, item in
             renderItem(item, isFirst: index == 0)
         }
     }

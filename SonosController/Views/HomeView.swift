@@ -177,7 +177,7 @@ struct HomeView: View {
                 destination: .allFeatured
             )
         } else {
-            ForEach(Array(netEaseStore.featuredSections.enumerated()), id: \.element.id) { index, section in
+            ForEach(netEaseStore.featuredSections.enumerated(), id: \.element.id) { index, section in
                 let sectionItems = netEaseStore.items(for: section)
                 if !sectionItems.isEmpty {
                     playlistCarouselSection(

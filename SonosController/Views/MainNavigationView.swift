@@ -42,17 +42,11 @@ struct MainNavigationView: View {
     @State private var isShowingSettings = false
     @State private var iosActivePanel: NowPlayingView.RightPanel = .none
     @Namespace private var nowPlayingTransition
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var systemColorScheme
     #endif
 
-    @State private var isShowingUnlikeError = false
-    @State private var unlikeErrorMessage = ""
-    @State private var unlikeErrorNeedsWebLogin = false
     @State private var pendingPlaylistDeletion: PendingPlaylistDeletion?
-    @State private var isShowingDeletePlaylistError = false
-    @State private var deletePlaylistErrorMessage = ""
-    @State private var deletePlaylistErrorNeedsWebLogin = false
+    @State private var webSessionExpiredAlert: WebSessionExpiredAlert?
     @State private var fallbackToastStore = ToastStore()
     @State private var fallbackSettingsCoordinator = SettingsCoordinator()
     @Environment(ToastStore.self) private var injectedToastStore: ToastStore?
@@ -76,6 +70,8 @@ struct MainNavigationView: View {
     }
 
     var body: some View {
+        @Bindable var webAccountStore = netEaseStore.webAccountStore
+
         platformNavigationView
             .environment(store)
             .environment(activeToastStore)
@@ -107,14 +103,7 @@ struct MainNavigationView: View {
                     }
                 }
             }
-            #if os(macOS)
-            .sheet(isPresented: macAccountLoginSheetBinding) {
-                NetEaseQRLoginSheet(
-                    webAccountStore: netEaseStore.webAccountStore,
-                    isPresentedAsSheet: true
-                )
-            }
-            #else
+            #if !os(macOS)
             .sheet(isPresented: $isShowingSettings) {
                 SettingsView(
                     store: store,
@@ -122,60 +111,31 @@ struct MainNavigationView: View {
                     coordinator: activeSettingsCoordinator
                 )
             }
-            .sheet(isPresented: iosAccountSheetBinding) {
+            #endif
+            .sheet(isPresented: $webAccountStore.isShowingLoginSheet) {
                 NetEaseQRLoginSheet(
-                    webAccountStore: netEaseStore.webAccountStore,
+                    webAccountStore: webAccountStore,
                     isPresentedAsSheet: true
                 )
             }
-            #endif
-            .alert("取消喜爱失败", isPresented: $isShowingUnlikeError) {
-                if unlikeErrorNeedsWebLogin {
-                    Button("重新扫码登录") {
-                        unlikeErrorNeedsWebLogin = false
-                        netEaseStore.webAccountStore.isShowingLoginSheet = true
-                    }
-                }
-                Button("确定", role: .cancel) {
-                    unlikeErrorNeedsWebLogin = false
-                }
-            } message: {
-                Text(unlikeErrorMessage)
-            }
             .alert(
-                "删除歌单？",
-                isPresented: Binding(
-                    get: { pendingPlaylistDeletion != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            pendingPlaylistDeletion = nil
-                        }
-                    }
-                ),
-                presenting: pendingPlaylistDeletion
-            ) { target in
+                webSessionExpiredAlert?.title ?? String(localized: "操作失败"),
+                item: $webSessionExpiredAlert
+            ) { _ in
+                Button("重新扫码登录") {
+                    netEaseStore.webAccountStore.isShowingLoginSheet = true
+                }
+                Button("确定", role: .cancel) {}
+            } message: { alert in
+                Text(alert.message)
+            }
+            .alert("删除歌单？", item: $pendingPlaylistDeletion) { target in
                 Button("删除", role: .destructive) {
-                    pendingPlaylistDeletion = nil
                     confirmDeletePlaylist(target)
                 }
-                Button("取消", role: .cancel) {
-                    pendingPlaylistDeletion = nil
-                }
+                Button("取消", role: .cancel) {}
             } message: { target in
                 Text("将永久删除歌单「\(target.title)」，此操作无法撤销。")
-            }
-            .alert("删除歌单失败", isPresented: $isShowingDeletePlaylistError) {
-                if deletePlaylistErrorNeedsWebLogin {
-                    Button("重新扫码登录") {
-                        deletePlaylistErrorNeedsWebLogin = false
-                        netEaseStore.webAccountStore.isShowingLoginSheet = true
-                    }
-                }
-                Button("确定", role: .cancel) {
-                    deletePlaylistErrorNeedsWebLogin = false
-                }
-            } message: {
-                Text(deletePlaylistErrorMessage)
             }
     }
 
@@ -191,13 +151,6 @@ struct MainNavigationView: View {
     }
 
     #if os(macOS)
-    private var macAccountLoginSheetBinding: Binding<Bool> {
-        Binding(
-            get: { netEaseStore.webAccountStore.isShowingLoginSheet },
-            set: { netEaseStore.webAccountStore.isShowingLoginSheet = $0 }
-        )
-    }
-
     private var macSidebarAccountTitle: String {
         if let nickname = activeWebAccount?.nickname, !nickname.isEmpty {
             return nickname
@@ -254,13 +207,6 @@ struct MainNavigationView: View {
         .padding(.bottom, 10)
     }
     #else
-    private var iosAccountSheetBinding: Binding<Bool> {
-        Binding(
-            get: { netEaseStore.webAccountStore.isShowingLoginSheet },
-            set: { netEaseStore.webAccountStore.isShowingLoginSheet = $0 }
-        )
-    }
-
     private var netEaseAccountToolbarButton: some View {
         IOSAccountToolbarButton(netEaseStore: netEaseStore) {
             isShowingSettings = true
@@ -1348,6 +1294,11 @@ struct MainNavigationView: View {
         }
     }
 
+    private struct WebSessionExpiredAlert {
+        let title: String
+        let message: String
+    }
+
     private func unlikeLibraryItem(_ item: MusicServiceItem) {
         guard netEaseStore.webAccountStore.isSignedIn else {
             netEaseStore.webAccountStore.isShowingLoginSheet = true
@@ -1357,9 +1308,10 @@ struct MainNavigationView: View {
             do {
                 try await netEaseStore.unlikeLibraryItem(item)
             } catch NetEaseWebClientError.sessionExpired {
-                unlikeErrorNeedsWebLogin = true
-                unlikeErrorMessage = NetEaseWebClientError.sessionExpired.localizedDescription
-                isShowingUnlikeError = true
+                webSessionExpiredAlert = WebSessionExpiredAlert(
+                    title: String(localized: "取消喜爱失败"),
+                    message: NetEaseWebClientError.sessionExpired.localizedDescription
+                )
             } catch where error.isCancellation {
                 return
             } catch {
@@ -1404,9 +1356,10 @@ struct MainNavigationView: View {
                 )
             } catch NetEaseWebClientError.sessionExpired {
                 activeToastStore.dismiss(id: toastID)
-                deletePlaylistErrorNeedsWebLogin = true
-                deletePlaylistErrorMessage = NetEaseWebClientError.sessionExpired.localizedDescription
-                isShowingDeletePlaylistError = true
+                webSessionExpiredAlert = WebSessionExpiredAlert(
+                    title: String(localized: "删除歌单失败"),
+                    message: NetEaseWebClientError.sessionExpired.localizedDescription
+                )
             } catch where error.isCancellation {
                 activeToastStore.dismiss(id: toastID)
             } catch {
@@ -1487,63 +1440,6 @@ struct MainNavigationView: View {
         return added
     }
 }
-
-#if !os(macOS)
-struct IOSAccountToolbarButton: View {
-    let netEaseStore: NetEaseMusicStore
-    let action: () -> Void
-
-    private var activeWebAccount: NetEaseWebCredentials? {
-        netEaseStore.isAuthorized ? netEaseStore.webAccountStore.account : nil
-    }
-
-    private var accessibilityLabelText: String {
-        if let nickname = activeWebAccount?.nickname, !nickname.isEmpty {
-            return String(localized: "设置（\(nickname)）")
-        }
-        return String(localized: "设置")
-    }
-
-    var body: some View {
-        let buttonSize: CGFloat = 44
-        let symbolFontSize: CGFloat = 18
-        let avatarPadding: CGFloat = 3
-        let avatarSize = buttonSize - avatarPadding * 2
-        let account = activeWebAccount
-
-        Button(action: action) {
-            Group {
-                if let avatarURL = account?.avatarURL {
-                    ArtworkView(
-                        url: avatarURL,
-                        cornerRadius: avatarSize / 2,
-                        maxPixelSize: 128,
-                        isCircular: true,
-                        showsBorder: false,
-                        placeholderSymbol: "person.fill"
-                    )
-                    .id(avatarURL)
-                    .frame(width: avatarSize, height: avatarSize)
-                    .padding(avatarPadding)
-                } else {
-                    Image(
-                        systemName: account != nil
-                            ? "person.crop.circle.badge.checkmark"
-                            : "person.crop.circle"
-                    )
-                    .font(.system(size: symbolFontSize, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: buttonSize, height: buttonSize)
-                }
-            }
-            .contentShape(.circle)
-            .glassEffect(.regular, in: .circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabelText)
-    }
-}
-#endif
 
 #if DEBUG
 #Preview("主导航界面") {

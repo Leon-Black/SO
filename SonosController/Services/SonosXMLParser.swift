@@ -25,6 +25,15 @@ struct SonosXMLParser: Sendable {
         let favoriteType: String
     }
 
+    static func escapeXML(_ value: String) -> String {
+        value
+            .replacing("&", with: "&amp;")
+            .replacing("<", with: "&lt;")
+            .replacing(">", with: "&gt;")
+            .replacing("\"", with: "&quot;")
+            .replacing("'", with: "&apos;")
+    }
+
     func extractTagValue(_ tagName: String, from xml: String) -> String? {
         let parser = SingleTagCollector(targetTag: tagName)
         return parser.parse(xml: xml)

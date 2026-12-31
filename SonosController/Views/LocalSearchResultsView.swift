@@ -232,7 +232,7 @@ struct LocalSearchResultsView: View {
                                 .foregroundStyle(.primary)
 
                             LazyVStack(spacing: 0) {
-                                ForEach(Array(libraryTracks.enumerated()), id: \.element.id) { index, track in
+                                ForEach(libraryTracks.enumerated(), id: \.element.id) { index, track in
                                     trackRow(index: index + 1, item: track, targetPlaylists: playlists)
                                 }
                             }

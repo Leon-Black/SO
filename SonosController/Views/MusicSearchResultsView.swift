@@ -245,7 +245,7 @@ struct MusicSearchResultsView: View {
                     ? netEaseStore.webTargetPlaylists()
                     : []
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    ForEach(items.enumerated(), id: \.element.id) { index, item in
                         trackRow(
                             index: index + 1,
                             item: item,

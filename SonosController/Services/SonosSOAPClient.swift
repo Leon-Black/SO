@@ -89,7 +89,7 @@ struct SonosSOAPClient: Sendable {
         }
 
         let argumentsXML = arguments
-            .map { "<\($0.0)>\(escapeXML($0.1))</\($0.0)>" }
+            .map { "<\($0.0)>\(SonosXMLParser.escapeXML($0.1))</\($0.0)>" }
             .joined()
 
         let envelope = """
@@ -140,14 +140,5 @@ struct SonosSOAPClient: Sendable {
             throw SonosClientError.unreadablePayload
         }
         return text
-    }
-
-    private func escapeXML(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
     }
 }

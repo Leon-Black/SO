@@ -905,26 +905,17 @@ struct SonosSpeakerController: Sendable {
         accountDescriptor: String,
         artworkURL: URL?
     ) -> String {
-        let escapedTitle = escapeDIDL(title)
-        let escapedDesc = escapeDIDL(accountDescriptor)
+        let escapedTitle = SonosXMLParser.escapeXML(title)
+        let escapedDesc = SonosXMLParser.escapeXML(accountDescriptor)
         let artworkTag: String
         if let artworkURL {
-            artworkTag = "<upnp:albumArtURI>\(escapeDIDL(artworkURL.absoluteString))</upnp:albumArtURI>"
+            artworkTag = "<upnp:albumArtURI>\(SonosXMLParser.escapeXML(artworkURL.absoluteString))</upnp:albumArtURI>"
         } else {
             artworkTag = ""
         }
         return """
         <DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:r="urn:schemas-rinconnetworks-com:metadata-1-0/" xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"><item id="\(itemID)" parentID="\(parentID)" restricted="true"><dc:title>\(escapedTitle)</dc:title><upnp:class>\(upnpClass)</upnp:class>\(artworkTag)<desc id="cdudn" nameSpace="urn:schemas-rinconnetworks-com:metadata-1-0/">\(escapedDesc)</desc></item></DIDL-Lite>
         """
-    }
-
-    private func escapeDIDL(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
     }
 
     func clearQueue(on speaker: SonosSpeaker) async throws {

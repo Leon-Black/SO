@@ -26,6 +26,7 @@ struct SettingsView: View {
     @State private var qrLoginStartsInSwitchMode = false
     @State private var isShowingSignOutWebAlert = false
     @State private var isShowingDisconnectSonosAlert = false
+    @ScaledMetric(relativeTo: .body) private var equalizerValueWidth: CGFloat = 32
 
     private var activeSpeaker: SonosSpeaker? {
         if let targetSpeakerID,
@@ -249,7 +250,7 @@ struct SettingsView: View {
         ZStack {
             Circle()
                 .fill(Color(red: 0.90, green: 0.13, blue: 0.13))
-            Image("Logo-netease-cloud-music")
+            Image(.logoNeteaseCloudMusic)
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
@@ -630,7 +631,9 @@ struct SettingsView: View {
                 Text(formattedValue)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, alignment: .trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .frame(width: equalizerValueWidth, alignment: .trailing)
             }
         }
     }

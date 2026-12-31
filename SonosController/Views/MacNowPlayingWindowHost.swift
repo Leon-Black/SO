@@ -411,7 +411,7 @@ private struct OverlayRootView: View {
     let onDismissAnimationCompleted: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("showLyricsTranslation") private var showLyricsTranslation = true
+    @AppStorage(AppStorageKey.showLyricsTranslation) private var showLyricsTranslation = true
     @State private var renderedVisible = false
 
     private var hasLyricsTranslation: Bool {

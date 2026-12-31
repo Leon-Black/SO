@@ -21,7 +21,7 @@ struct NowPlayingView: View {
     @State private var playlistPickerTarget: PlaylistPickerTarget?
 
     #if !os(macOS)
-    @AppStorage("showLyricsTranslation") private var showLyricsTranslation = true
+    @AppStorage(AppStorageKey.showLyricsTranslation) private var showLyricsTranslation = true
     @Environment(\.dismiss) private var dismiss
     @State private var shouldAnimateHorizontalPanelSwitch = false
     #endif
@@ -1212,7 +1212,7 @@ private struct NowPlayingPreviewContainer: View {
     @State private var toastStore = ToastStore()
     #if os(macOS)
     @State private var activePanel: NowPlayingView.RightPanel = .lyrics
-    @AppStorage("showLyricsTranslation") private var showLyricsTranslation = true
+    @AppStorage(AppStorageKey.showLyricsTranslation) private var showLyricsTranslation = true
     #else
     @State private var activePanel: NowPlayingView.RightPanel = .none
     #endif

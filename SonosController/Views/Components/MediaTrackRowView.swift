@@ -42,6 +42,11 @@ struct TrackListRowView: View {
     @State private var isHovering = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @ScaledMetric(relativeTo: .footnote) private var indexColumnWidth: CGFloat = 32
+    @ScaledMetric(relativeTo: .footnote) private var durationColumnWidth: CGFloat = 52
+    #else
+    @ScaledMetric(relativeTo: .body) private var indexColumnWidth: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var durationColumnWidth: CGFloat = 52
     #endif
 
     private let outerCornerRadius: CGFloat = 14
@@ -159,6 +164,7 @@ struct TrackListRowView: View {
                         .onTapGesture {
                             handleRowTap()
                         }
+                        .accessibilityAddTraits(canPlay ? .isButton : [])
                 }
             }
             .opacity(rowOpacity)
@@ -185,6 +191,7 @@ struct TrackListRowView: View {
             .onTapGesture {
                 handleRowTap()
             }
+            .accessibilityAddTraits(canPlay ? .isButton : [])
             .onHover { hovering in
                 guard !suppressesHover else {
                     if isHovering {
@@ -297,9 +304,11 @@ struct TrackListRowView: View {
                                 .appTextStyle(.trackRowMetadata)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                     }
-                    .frame(width: 24, alignment: .center)
+                    .frame(width: indexColumnWidth, alignment: .center)
                 }
 
                 ArtworkView(
@@ -322,7 +331,7 @@ struct TrackListRowView: View {
                     Group {
                         if canOpenArtist, let onOpenArtist, !artistNames.isEmpty {
                             HStack(spacing: 0) {
-                                ForEach(Array(artistNames.enumerated()), id: \.offset) { offset, artistName in
+                                ForEach(artistNames.enumerated(), id: \.offset) { offset, artistName in
                                     if offset > 0 {
                                         Text(" / ")
                                             .appTextStyle(.trackRowMetadata)
@@ -361,7 +370,9 @@ struct TrackListRowView: View {
                         .appTextStyle(.trackRowMetadata)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .frame(width: 52, alignment: .trailing)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: durationColumnWidth, alignment: .trailing)
 
                     if showsReorderHandle {
                         reorderHandleView(compact: false)
@@ -448,13 +459,14 @@ private struct TrackMetadataLinkButton: View {
 
 #if DEBUG
 private struct MediaTrackRowPreviewList: View {
+    private let sampleIndices = [1, 42, 100, 1280]
     private let tracks = MusicServiceItem.skeletonTracks(prefix: "preview-track", count: 4)
 
     var body: some View {
         VStack(spacing: 2) {
-            ForEach(Array(tracks.enumerated()), id: \.element.id) { offset, track in
+            ForEach(Array(zip(sampleIndices, tracks)), id: \.1.id) { index, track in
                 MediaTrackRowView(
-                    index: offset + 1,
+                    index: index,
                     item: track,
                     onPlay: { _ in },
                     onEnqueue: { _ in },

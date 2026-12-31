@@ -215,7 +215,7 @@ struct MediaSectionGridView: View {
                         }
 
                         let nonEmptySections = sections.filter { !$0.items.isEmpty }
-                        ForEach(Array(nonEmptySections.enumerated()), id: \.element.id) { index, section in
+                        ForEach(nonEmptySections.enumerated(), id: \.element.id) { index, section in
                             let columns = gridColumnCount(isArtistGrid: section.isArtistGrid)
                             let rows = chunkedRows(from: section.items, sectionID: section.id, columns: columns)
                             Section {
@@ -281,7 +281,7 @@ struct MediaSectionGridView: View {
                         }
 
                         let nonEmptySections = sections.filter { !$0.items.isEmpty }
-                        ForEach(Array(nonEmptySections.enumerated()), id: \.element.id) { index, section in
+                        ForEach(nonEmptySections.enumerated(), id: \.element.id) { index, section in
                             Section {
                                 ForEach(section.items) { item in
                                     let resolvedItem = netEaseStore.resolvedItem(item)

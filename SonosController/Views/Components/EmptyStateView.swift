@@ -6,18 +6,18 @@ struct EmptyStateView<Actions: View>: View {
     let title: String
     let systemImage: String
     let description: String?
-    @ViewBuilder let actions: () -> Actions
+    let actions: Actions
 
     init(
         _ title: String,
         systemImage: String,
         description: String? = nil,
-        @ViewBuilder actions: @escaping () -> Actions
+        @ContentBuilder actions: () -> Actions
     ) {
         self.title = title
         self.systemImage = systemImage
         self.description = description
-        self.actions = actions
+        self.actions = actions()
     }
 
     var body: some View {
@@ -36,7 +36,7 @@ struct EmptyStateView<Actions: View>: View {
                     .foregroundStyle(.secondary)
             }
         } actions: {
-            actions()
+            actions
                 .buttonStyle(.glass)
                 .buttonBorderShape(.capsule)
                 .controlSize(.extraLarge)
@@ -49,7 +49,7 @@ extension EmptyStateView {
     static func search(
         text: String,
         description: String = String(localized: "请检查拼写或尝试新的搜索词。"),
-        @ViewBuilder actions: @escaping () -> Actions
+        @ContentBuilder actions: () -> Actions
     ) -> EmptyStateView {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = trimmed.isEmpty

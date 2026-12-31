@@ -10,7 +10,7 @@ struct ExploreView: View {
     var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
 
-    @AppStorage("exploreSectionDisplayMode")
+    @AppStorage(AppStorageKey.exploreSectionDisplayMode)
     private var displayMode: MediaSectionDisplayMode = .grid
 
     private var sections: [MediaGridSection] {

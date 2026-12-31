@@ -92,6 +92,7 @@ struct MediaItemRowView: View {
         .onTapGesture {
             handleRowTap()
         }
+        .accessibilityAddTraits((item.isBrowsable || item.canPlay) ? .isButton : [])
         .contextMenu {
             MediaContextMenuContent(
                 items: MediaCollectionContextMenuBuilder.makeItems(

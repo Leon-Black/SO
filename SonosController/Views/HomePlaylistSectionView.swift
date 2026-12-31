@@ -10,7 +10,7 @@ struct HomePlaylistSectionView: View {
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
     var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
 
-    @AppStorage("homePlaylistSectionDisplayMode")
+    @AppStorage(AppStorageKey.homePlaylistSectionDisplayMode)
     private var displayModeRawValue = MediaSectionDisplayMode.grid.rawValue
 
     #if os(iOS)
