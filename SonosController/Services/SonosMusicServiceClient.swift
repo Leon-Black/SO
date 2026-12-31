@@ -84,6 +84,10 @@ struct SonosMusicServiceClient: Sendable {
         return "\(version.majorVersion).\(version.minorVersion)"
     }
 
+    private static var smapiUserAgent: String {
+        "Linux UPnP/1.0 Sonos/80.0 (\(platformSonosAppName)_\(platformHardware))"
+    }
+
     init(timeout: TimeInterval = 12, keychainStore: KeychainCredentialStore = KeychainCredentialStore()) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout
@@ -449,10 +453,7 @@ struct SonosMusicServiceClient: Sendable {
         let method = action.httpMethod.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         request.httpMethod = method.isEmpty ? "GET" : method
         request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
-        request.setValue(
-            "Linux UPnP/1.0 Sonos/80.0 (ICRU_iPhone15,2)",
-            forHTTPHeaderField: "User-Agent"
-        )
+        request.setValue(Self.smapiUserAgent, forHTTPHeaderField: "User-Agent")
         for header in action.httpHeaders where !header.name.isEmpty {
             if header.name.caseInsensitiveCompare("Authorization") != .orderedSame {
                 request.setValue(header.value, forHTTPHeaderField: header.name)
@@ -527,89 +528,14 @@ struct SonosMusicServiceClient: Sendable {
         logContext: String,
         allowTokenRefresh: Bool
     ) async throws -> MusicServiceRateResult {
-        let resolved = await credentialCoordinator.effectiveCredentials(for: credentials)
-        let effectiveCredentials = resolved.credentials
-        let loginGeneration = resolved.generation
-        let headerXML = """
-        <ns:credentials>
-            <ns:deviceId>\(escapeXML(effectiveCredentials.deviceID))</ns:deviceId>
-            <ns:deviceProvider>Sonos</ns:deviceProvider>
-            <ns:loginToken>
-                <ns:token>\(escapeXML(effectiveCredentials.authToken))</ns:token>
-                <ns:key>\(escapeXML(effectiveCredentials.privateKey))</ns:key>
-                <ns:householdId>\(escapeXML(effectiveCredentials.householdID))</ns:householdId>
-            </ns:loginToken>
-        </ns:credentials>
-        """
-
-        let response = try await sendSMAPIRequest(
-            endpoint: service.secureURI,
+        let response = try await sendAuthenticatedSMAPIRequest(
+            service: service,
+            credentials: credentials,
             action: "rateItem",
-            headerXML: headerXML,
-            bodyXML: bodyXML
+            bodyXML: bodyXML,
+            logContext: logContext,
+            allowTokenRefresh: allowTokenRefresh
         )
-
-        let isFault = isSOAPFaultResponse(response)
-        if isFault, isTokenRefreshFault(response.body), allowTokenRefresh {
-            let newToken = xmlParser.extractTagValue("authToken", from: response.body)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let newKey = xmlParser.extractTagValue("privateKey", from: response.body)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !newToken.isEmpty else {
-                throw MusicServiceClientError.authenticationRequired
-            }
-
-            let candidateCredentials = MusicServiceCredentials(
-                serviceID: effectiveCredentials.serviceID,
-                householdID: effectiveCredentials.householdID,
-                deviceID: effectiveCredentials.deviceID,
-                authToken: newToken,
-                privateKey: newKey.isEmpty ? effectiveCredentials.privateKey : newKey
-            )
-            // 先串行协调并核对登录代数，防止退出登录后旧在途请求把新令牌重新写回钥匙串
-            guard let persistedCredentials = await credentialCoordinator.commitRefreshedCredentials(
-                candidateCredentials,
-                replacing: effectiveCredentials,
-                expectedGeneration: loginGeneration
-            ) else {
-                throw MusicServiceClientError.authenticationRequired
-            }
-
-            let retried = try await executeAuthenticatedRateRequest(
-                service: service,
-                credentials: persistedCredentials,
-                bodyXML: bodyXML,
-                logContext: logContext,
-                allowTokenRefresh: false
-            )
-            return MusicServiceRateResult(
-                shouldSkip: retried.shouldSkip,
-                messageStringID: retried.messageStringID,
-                refreshedCredentials: persistedCredentials
-            )
-        }
-
-        if isFault, isAuthenticationErrorFault(response.body) {
-            throw MusicServiceClientError.authenticationRequired
-        }
-
-        if let fault = xmlParser.extractTagValue("faultstring", from: response.body)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           !fault.isEmpty {
-            #if DEBUG
-            Self.logger.debug("网易云原始返回(Fault) \(logContext, privacy: .public):\n\(response.body, privacy: .private)")
-            #endif
-            throw MusicServiceClientError.serverFault(fault)
-        }
-
-        guard (200...299).contains(response.statusCode) else {
-            let fault = xmlParser.extractTagValue("faultstring", from: response.body) ?? "HTTP \(response.statusCode)"
-            throw MusicServiceClientError.serverFault(fault)
-        }
-
-        #if DEBUG
-        Self.logger.debug("网易云原始返回 \(logContext, privacy: .public):\n\(response.body, privacy: .private)")
-        #endif
 
         let shouldSkipRaw = xmlParser.extractTagValue("shouldSkip", from: response.body)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -619,7 +545,7 @@ struct SonosMusicServiceClient: Sendable {
         return MusicServiceRateResult(
             shouldSkip: shouldSkipRaw == "true" || shouldSkipRaw == "1",
             messageStringID: messageStringID?.isEmpty == false ? messageStringID : nil,
-            refreshedCredentials: effectiveCredentials != credentials ? effectiveCredentials : nil
+            refreshedCredentials: response.refreshedCredentials
         )
     }
 
@@ -631,6 +557,38 @@ struct SonosMusicServiceClient: Sendable {
         logContext: String,
         allowTokenRefresh: Bool
     ) async throws -> MusicServiceBrowseResult {
+        let response = try await sendAuthenticatedSMAPIRequest(
+            service: service,
+            credentials: credentials,
+            action: action,
+            bodyXML: bodyXML,
+            logContext: logContext,
+            allowTokenRefresh: allowTokenRefresh
+        )
+
+        let collector = SMAPIMetadataCollector()
+        let parsed = collector.parseFull(xml: response.body)
+        #if DEBUG
+        if !parsed.relatedActions.isEmpty {
+            let actionSummary = parsed.relatedActions.map { "\($0.title) [\($0.actionType)] \($0.httpMethod) \($0.httpURL ?? "")" }.joined(separator: "; ")
+            Self.logger.debug("解析出关联动作 \(logContext, privacy: .public): \(actionSummary, privacy: .public)")
+        }
+        #endif
+        return MusicServiceBrowseResult(
+            items: parsed.items,
+            relatedActions: parsed.relatedActions,
+            refreshedCredentials: response.refreshedCredentials
+        )
+    }
+
+    private func sendAuthenticatedSMAPIRequest(
+        service: MusicServiceDescriptor,
+        credentials: MusicServiceCredentials,
+        action: String,
+        bodyXML: String,
+        logContext: String,
+        allowTokenRefresh: Bool
+    ) async throws -> (body: String, refreshedCredentials: MusicServiceCredentials?) {
         let resolved = await credentialCoordinator.effectiveCredentials(for: credentials)
         let effectiveCredentials = resolved.credentials
         let loginGeneration = resolved.generation
@@ -679,7 +637,7 @@ struct SonosMusicServiceClient: Sendable {
                 throw MusicServiceClientError.authenticationRequired
             }
 
-            let retried = try await executeAuthenticatedMetadataRequest(
+            let retried = try await sendAuthenticatedSMAPIRequest(
                 service: service,
                 credentials: persistedCredentials,
                 action: action,
@@ -687,11 +645,7 @@ struct SonosMusicServiceClient: Sendable {
                 logContext: logContext,
                 allowTokenRefresh: false
             )
-            return MusicServiceBrowseResult(
-                items: retried.items,
-                relatedActions: retried.relatedActions,
-                refreshedCredentials: persistedCredentials
-            )
+            return (retried.body, persistedCredentials)
         }
 
         if isFault, isAuthenticationErrorFault(response.body) {
@@ -716,18 +670,9 @@ struct SonosMusicServiceClient: Sendable {
         Self.logger.debug("网易云原始返回 \(logContext, privacy: .public):\n\(response.body, privacy: .private)")
         #endif
 
-        let collector = SMAPIMetadataCollector()
-        let parsed = collector.parseFull(xml: response.body)
-        #if DEBUG
-        if !parsed.relatedActions.isEmpty {
-            let actionSummary = parsed.relatedActions.map { "\($0.title) [\($0.actionType)] \($0.httpMethod) \($0.httpURL ?? "")" }.joined(separator: "; ")
-            Self.logger.debug("解析出关联动作 \(logContext, privacy: .public): \(actionSummary, privacy: .public)")
-        }
-        #endif
-        return MusicServiceBrowseResult(
-            items: parsed.items,
-            relatedActions: parsed.relatedActions,
-            refreshedCredentials: effectiveCredentials != credentials ? effectiveCredentials : nil
+        return (
+            response.body,
+            effectiveCredentials != credentials ? effectiveCredentials : nil
         )
     }
 
@@ -758,10 +703,7 @@ struct SonosMusicServiceClient: Sendable {
         request.httpBody = Data(envelope.utf8)
         request.setValue("text/xml; charset=\"utf-8\"", forHTTPHeaderField: "Content-Type")
         request.setValue("\"\(namespace)#\(action)\"", forHTTPHeaderField: "SOAPACTION")
-        request.setValue(
-            "Linux UPnP/1.0 Sonos/80.0 (\(Self.platformSonosAppName)_\(Self.platformHardware))",
-            forHTTPHeaderField: "User-Agent"
-        )
+        request.setValue(Self.smapiUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
 
         let (data, response) = try await session.data(for: request)

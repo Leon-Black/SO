@@ -14,6 +14,7 @@ struct MediaItemCardView: View {
     var isPinned: Bool = false
     var onTogglePin: ((MusicServiceItem) -> Void)? = nil
     var onHide: ((MusicServiceItem) -> Void)? = nil
+    var onDeletePlaylist: ((MusicServiceItem) -> Void)? = nil
 
     #if os(macOS)
     @State private var isHovering = false
@@ -34,7 +35,8 @@ struct MediaItemCardView: View {
             onUnlike: onUnlike,
             isPinned: isPinned,
             onTogglePin: onTogglePin,
-            onHide: onHide
+            onHide: onHide,
+            onDeletePlaylist: onDeletePlaylist
         )
     }
 

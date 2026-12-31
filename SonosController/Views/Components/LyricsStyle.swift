@@ -4,13 +4,6 @@ import SwiftUI
 /// 所有字号、颜色、间距、对齐、聚焦动效与容器外观均在此集中定义，
 /// 确保骨架屏与真实歌词共用同一套排版参数。
 struct LyricsStyle: Equatable {
-    enum Variant: Equatable {
-        case compactCard
-        case immersive
-    }
-
-    let variant: Variant
-
     // MARK: - 排版与对齐
 
     let stackAlignment: HorizontalAlignment
@@ -27,16 +20,13 @@ struct LyricsStyle: Equatable {
 
     // MARK: - 字体
 
-    let activeLyricFont: Font
-    let inactiveLyricFont: Font
+    let lyricFont: Font
     let translationFont: Font
 
     // MARK: - 颜色
 
-    let activeLyricColor: Color
-    let inactiveLyricColor: Color
-    let activeTranslationColor: Color
-    let inactiveTranslationColor: Color
+    let lyricColor: Color
+    let translationColor: Color
     let skeletonTextColor: Color
     let footerColor: Color
     let hoverBackgroundColor: Color
@@ -44,7 +34,6 @@ struct LyricsStyle: Equatable {
 
     // MARK: - 聚焦与遮罩效果
 
-    let usesImmersiveFocus: Bool
     let topEdgeFadeHeight: CGFloat
     let bottomEdgeFadeHeight: CGFloat
     let inactiveScale: CGFloat
@@ -60,46 +49,8 @@ struct LyricsStyle: Equatable {
 
     // MARK: - 预设样式
 
-    /// 紧凑卡片式（默认用于 iOS 正在播放页）。
-    static let compactCard = LyricsStyle(
-        variant: .compactCard,
-        stackAlignment: .center,
-        textAlignment: .center,
-        frameAlignment: .center,
-        lineSpacing: 8,
-        translationSpacing: 4,
-        rowVerticalPadding: 6,
-        rowHorizontalPadding: 10,
-        rowCornerRadius: 10,
-        horizontalPadding: 6,
-        defaultVerticalPadding: 28,
-        skeletonVerticalPadding: 28,
-        activeLyricFont: .headline,
-        inactiveLyricFont: .body,
-        translationFont: .subheadline,
-        activeLyricColor: .primary,
-        inactiveLyricColor: .secondary,
-        activeTranslationColor: .secondary,
-        inactiveTranslationColor: .secondary.opacity(0.65),
-        skeletonTextColor: .secondary,
-        footerColor: .secondary,
-        hoverBackgroundColor: .primary.opacity(0.06),
-        pressedBackgroundColor: .primary.opacity(0.13),
-        usesImmersiveFocus: false,
-        topEdgeFadeHeight: 0,
-        bottomEdgeFadeHeight: 0,
-        inactiveScale: 1.0,
-        pressedScale: 0.98,
-        unsyncedOpacity: 1.0,
-        hoverOpacity: 1.0,
-        waveLiftDistance: 3.0,
-        waveRestingOpacity: 0.45,
-        waveGlowOpacity: 0.0
-    )
-
-    /// 沉浸式（macOS 28pt，iOS 22pt，均复用聚焦缩放与渐隐逻辑）。
+    /// 沉浸式（macOS 28pt，iOS 26pt，聚焦缩放、景深模糊与上下渐隐）。
     static let immersive = LyricsStyle(
-        variant: .immersive,
         stackAlignment: .leading,
         textAlignment: .leading,
         frameAlignment: .leading,
@@ -141,14 +92,7 @@ struct LyricsStyle: Equatable {
             72
             #endif
         }(),
-        activeLyricFont: {
-            #if os(macOS)
-            .system(size: 28, weight: .bold).width(.expanded)
-            #else
-            .system(size: 26, weight: .bold).width(.expanded)
-            #endif
-        }(),
-        inactiveLyricFont: {
+        lyricFont: {
             #if os(macOS)
             .system(size: 28, weight: .bold).width(.expanded)
             #else
@@ -162,15 +106,12 @@ struct LyricsStyle: Equatable {
             .system(size: 15, weight: .semibold)
             #endif
         }(),
-        activeLyricColor: .white,
-        inactiveLyricColor: .white,
-        activeTranslationColor: .white.opacity(0.76),
-        inactiveTranslationColor: .white.opacity(0.76),
+        lyricColor: .white,
+        translationColor: .white.opacity(0.76),
         skeletonTextColor: .white.opacity(0.7),
         footerColor: .white.opacity(0.38),
         hoverBackgroundColor: .white.opacity(0.10),
         pressedBackgroundColor: .white.opacity(0.20),
-        usesImmersiveFocus: true,
         topEdgeFadeHeight: {
             #if os(macOS)
             48
@@ -196,21 +137,16 @@ struct LyricsStyle: Equatable {
 
     // MARK: - 动态样式计算
 
-    func lyricFont(isActive: Bool) -> Font {
-        isActive ? activeLyricFont : inactiveLyricFont
+    func topVerticalInset(containerHeight: CGFloat, isSynced: Bool) -> CGFloat {
+        if isSynced {
+            return max(containerHeight * 0.28, skeletonVerticalPadding)
+        }
+        return defaultVerticalPadding
     }
 
-    func lyricColor(isActive: Bool) -> Color {
-        isActive ? activeLyricColor : inactiveLyricColor
-    }
-
-    func translationColor(isActive: Bool) -> Color {
-        isActive ? activeTranslationColor : inactiveTranslationColor
-    }
-
-    func verticalInset(containerHeight: CGFloat, isSynced: Bool) -> CGFloat {
-        if usesImmersiveFocus, isSynced {
-            return max(containerHeight * 0.44, skeletonVerticalPadding)
+    func bottomVerticalInset(containerHeight: CGFloat, isSynced: Bool) -> CGFloat {
+        if isSynced {
+            return max(containerHeight * 0.62, skeletonVerticalPadding)
         }
         return defaultVerticalPadding
     }
@@ -222,9 +158,10 @@ struct LyricsStyle: Equatable {
         isHovered: Bool,
         reduceMotion: Bool
     ) -> CGFloat {
-        guard usesImmersiveFocus, isSynced, !isUserScrolling, !isHovered, !reduceMotion else {
+        guard isSynced, !isUserScrolling, !isHovered, !reduceMotion else {
             return 0
         }
+        #if os(macOS)
         switch distanceFromActive {
         case 0...2:
             return 0
@@ -233,6 +170,18 @@ struct LyricsStyle: Equatable {
         default:
             return min(CGFloat(distanceFromActive - 2) * 0.45, 1.5)
         }
+        #else
+        switch distanceFromActive {
+        case 0:
+            return 0
+        case 1:
+            return 0.4
+        case 2:
+            return 1.0
+        default:
+			return 1.8
+        }
+        #endif
     }
 
     func opacity(
@@ -242,7 +191,7 @@ struct LyricsStyle: Equatable {
         isUserScrolling: Bool,
         isHovered: Bool
     ) -> Double {
-        guard usesImmersiveFocus, isSynced else {
+        guard isSynced else {
             return unsyncedOpacity
         }
         if isHovered {
@@ -264,34 +213,10 @@ struct LyricsStyle: Equatable {
     }
 
     func scale(isActive: Bool, isSynced: Bool, reduceMotion: Bool) -> CGFloat {
-        guard usesImmersiveFocus, isSynced, !reduceMotion else {
+        guard isSynced, !reduceMotion else {
             return 1.0
         }
         return isActive ? 1.0 : inactiveScale
-    }
-}
-
-private struct LyricsContainerModifier: ViewModifier {
-    let style: LyricsStyle
-
-    func body(content: Content) -> some View {
-        switch style.variant {
-        case .compactCard:
-            content
-                .frame(maxWidth: .infinity)
-                .frame(height: 280)
-                .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 16))
-        case .immersive:
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .environment(\.colorScheme, .dark)
-        }
-    }
-}
-
-extension View {
-    func lyricsContainerStyle(_ style: LyricsStyle) -> some View {
-        modifier(LyricsContainerModifier(style: style))
     }
 }
 
@@ -323,3 +248,47 @@ struct LyricsRowButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.1), value: isPressed)
     }
 }
+
+#if DEBUG
+private enum LyricsStylePreviewData {
+    static let document = LyricsDocument(
+        lines: [
+            LyricLine(id: 0, time: 0, text: "City lights are fading out behind the rain", translation: "城市灯火在雨幕后渐渐淡去"),
+            LyricLine(id: 1, time: 8, text: "Every quiet street remembers your name", translation: "每条安静的街道都记得你的名字"),
+            LyricLine(id: 2, time: 16, text: "We were chasing echoes through the midnight air", translation: "我们在午夜空气里追逐回声"),
+            LyricLine(id: 3, time: 24, text: "Waiting for the morning without a care", translation: "无忧无虑地等待清晨到来"),
+            LyricLine(id: 4, time: 32, text: "Hold onto the rhythm while the room stands still", translation: "当房间静止时紧紧抓住这段节拍"),
+            LyricLine(id: 5, time: 40, text: "Every single note is glowing on the windowsill", translation: "每一个音符都在窗台上微微发亮"),
+            LyricLine(id: 6, time: 48, text: "Floating like a lantern over silver waves", translation: "宛如灯笼漂浮在银色波浪之上"),
+            LyricLine(id: 7, time: 56, text: "Keeping all the melodies we tried to save", translation: "珍藏着我们曾努力留住的所有旋律"),
+            LyricLine(id: 8, time: 64, text: "Softly till the night turns into gold", translation: "轻柔直到黑夜化作金色晨光")
+        ],
+        isSynced: true,
+        source: "网易云音乐"
+    )
+}
+
+#Preview("沉浸式样式") {
+    LyricsView(
+        state: .loaded(LyricsStylePreviewData.document),
+        currentTime: 34,
+        style: .immersive,
+        onSeek: { _ in },
+        onRetry: {}
+    )
+    .background(
+        LinearGradient(
+            colors: [
+                Color(red: 0.13, green: 0.17, blue: 0.28),
+                Color(red: 0.08, green: 0.10, blue: 0.18),
+                Color(red: 0.18, green: 0.11, blue: 0.20)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    )
+    #if os(macOS)
+    .frame(width: 520, height: 680)
+    #endif
+}
+#endif

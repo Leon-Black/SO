@@ -90,6 +90,14 @@ enum MediaAction {
     static var hideItem: MediaActionDescriptor {
         MediaActionDescriptor(title: String(localized: "不显示"), systemImage: "eye.slash")
     }
+
+    static var deletePlaylist: MediaActionDescriptor {
+        MediaActionDescriptor(
+            title: String(localized: "删除歌单"),
+            systemImage: "trash",
+            isDestructive: true
+        )
+    }
 }
 
 /// 平台无关的上下文菜单动作项。
@@ -248,7 +256,8 @@ enum MediaCollectionContextMenuBuilder {
         onUnlike: ((MusicServiceItem) -> Void)? = nil,
         isPinned: Bool = false,
         onTogglePin: ((MusicServiceItem) -> Void)? = nil,
-        onHide: ((MusicServiceItem) -> Void)? = nil
+        onHide: ((MusicServiceItem) -> Void)? = nil,
+        onDeletePlaylist: ((MusicServiceItem) -> Void)? = nil
     ) -> [MediaContextMenuItem] {
         var playbackItems: [MediaContextMenuItem] = []
         if item.canPlay, let onPlay {
@@ -295,7 +304,16 @@ enum MediaCollectionContextMenuBuilder {
             )
         }
 
-        return MediaContextMenuItem.buildSections([playbackItems, libraryItems, sidebarItems, hideItems])
+        var destructiveItems: [MediaContextMenuItem] = []
+        if let onDeletePlaylist {
+            destructiveItems.append(
+                .action(MediaContextMenuAction(MediaAction.deletePlaylist) {
+                    onDeletePlaylist(item)
+                })
+            )
+        }
+
+        return MediaContextMenuItem.buildSections([playbackItems, libraryItems, sidebarItems, hideItems, destructiveItems])
     }
 }
 

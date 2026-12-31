@@ -201,7 +201,7 @@ final class NetEaseMusicStore {
     }
 
     func resolvedItem(_ item: MusicServiceItem) -> MusicServiceItem {
-        guard item.isContainer, item.canPlay, nonPlayableContainerIDs.contains(item.id) else {
+        guard !item.isProgrammedRadio, item.isContainer, item.canPlay, nonPlayableContainerIDs.contains(item.id) else {
             return item
         }
         return item.withCanPlay(false)
@@ -290,7 +290,7 @@ final class NetEaseMusicStore {
     private func syncPinnedPlaylists(with latestItems: [MusicServiceItem]) {
         guard !pinnedPlaylists.isEmpty, !latestItems.isEmpty else { return }
 
-        let containers = latestItems.filter(\.isContainer)
+        let containers = latestItems.filter { $0.isContainer || $0.isProgrammedRadio }
         guard !containers.isEmpty else { return }
 
         var latestByID: [String: MusicServiceItem] = [:]
@@ -308,7 +308,7 @@ final class NetEaseMusicStore {
         }
 
         var didUpdate = false
-        let updatedEntries: [MusicServiceBreadcrumb] = pinnedPlaylists.map { entry in
+        let updatedEntries: [MusicServiceBreadcrumb] = pinnedPlaylists.compactMap { entry in
             let matched: MusicServiceItem?
             if let byID = latestByID[entry.id] {
                 matched = byID
@@ -328,6 +328,10 @@ final class NetEaseMusicStore {
 
             guard let latest = matched else { return entry }
             let resolvedLatest = resolvedItem(latest)
+            guard resolvedLatest.canPinToSidebar else {
+                didUpdate = true
+                return nil
+            }
             let updatedID = resolvedLatest.id.isEmpty ? entry.id : resolvedLatest.id
             let updatedTitle = resolvedLatest.title.isEmpty ? entry.title : resolvedLatest.title
             let updatedSubtitle = resolvedLatest.subtitle.isEmpty ? entry.subtitle : resolvedLatest.subtitle
@@ -598,7 +602,9 @@ final class NetEaseMusicStore {
         if !libraryLoadPhase.hasLoaded && libraryContent.isEmpty {
             await refreshLibrary(using: speaker)
         } else if webAccountStore.isSignedIn {
-            await webAccountStore.loadCollectedAlbumsIfNeeded(forceRefresh: false)
+            async let albumsLoad: Void = webAccountStore.loadCollectedAlbumsIfNeeded(forceRefresh: false)
+            async let playlistsLoad: Void = webAccountStore.loadCreatedPlaylistsIfNeeded(forceRefresh: false)
+            _ = await (albumsLoad, playlistsLoad)
         }
     }
 
@@ -692,6 +698,7 @@ final class NetEaseMusicStore {
 
             do {
                 async let webAlbumsRefresh: Void = self.webAccountStore.loadCollectedAlbumsIfNeeded(forceRefresh: true)
+                async let webPlaylistsRefresh: Void = self.webAccountStore.loadCreatedPlaylistsIfNeeded(forceRefresh: true)
                 let service = try await self.resolveServiceDescriptor(using: speaker)
                 let rootItems = try await self.browseRootItems(
                     service: service,
@@ -703,7 +710,7 @@ final class NetEaseMusicStore {
                     from: rootItems,
                     service: service
                 )
-                await webAlbumsRefresh
+                _ = await (webAlbumsRefresh, webPlaylistsRefresh)
                 guard !Task.isCancelled, self.libraryRefreshGeneration == generation else { return }
                 self.libraryContent = resolvedLibrary
                 self.libraryLoadPhase = .loaded
@@ -1122,6 +1129,178 @@ final class NetEaseMusicStore {
             )
         }
         libraryContent = MusicServiceLibraryContent(sections: updatedSections)
+    }
+
+    /// 判断媒体容器是否属于当前直连账号可删除的普通自建歌单（排除未登录、他人歌单与「我喜欢的音乐」）。
+    func deletableCreatedPlaylist(for item: MusicServiceItem) -> NetEaseWebPlaylist? {
+        guard item.isContainer else { return nil }
+        return matchingDeletableCreatedPlaylist(
+            id: item.id,
+            title: item.title,
+            itemType: item.itemType,
+            isPersonalFM: item.isPersonalFM,
+            isArtistStyle: item.isArtist
+        )
+    }
+
+    /// 判断侧边栏固定项或目录节点是否属于当前直连账号可删除的普通自建歌单。
+    func deletableCreatedPlaylist(for folder: MusicServiceBreadcrumb) -> NetEaseWebPlaylist? {
+        matchingDeletableCreatedPlaylist(
+            id: folder.id,
+            title: folder.title,
+            itemType: folder.itemType,
+            isPersonalFM: folder.isPersonalFM,
+            isArtistStyle: folder.isArtistStyle
+        )
+    }
+
+    /// 通过网易云官方直连通道删除用户自建歌单，并同步清理音乐库、缓存与侧边栏固定项。
+    func deleteCreatedPlaylist(_ item: MusicServiceItem) async throws {
+        guard let playlist = deletableCreatedPlaylist(for: item) else {
+            throw NetEaseWebClientError.serverError(
+                code: -1,
+                message: String(localized: "该歌单不支持删除。")
+            )
+        }
+        try await performDeleteCreatedPlaylist(itemID: item.id, playlist: playlist)
+    }
+
+    /// 通过网易云官方直连通道删除已固定的自建歌单，并同步清理音乐库、缓存与侧边栏固定项。
+    func deleteCreatedPlaylist(_ folder: MusicServiceBreadcrumb) async throws {
+        guard let playlist = deletableCreatedPlaylist(for: folder) else {
+            throw NetEaseWebClientError.serverError(
+                code: -1,
+                message: String(localized: "该歌单不支持删除。")
+            )
+        }
+        try await performDeleteCreatedPlaylist(itemID: folder.id, playlist: playlist)
+    }
+
+    private func matchingDeletableCreatedPlaylist(
+        id: String,
+        title: String,
+        itemType: String,
+        isPersonalFM: Bool,
+        isArtistStyle: Bool
+    ) -> NetEaseWebPlaylist? {
+        guard webAccountStore.isSignedIn else { return nil }
+        guard id != "root", !isPersonalFM, !isArtistStyle else { return nil }
+
+        let normalizedType = itemType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let upperID = id.uppercased()
+        if normalizedType == "album" || normalizedType == "artist"
+            || upperID.hasPrefix("ALBUM:") || upperID.hasPrefix("ARTIST:") {
+            return nil
+        }
+
+        let createdLibraryItems = libraryContent.sections
+            .first(where: { $0.kind == .createdPlaylists })?.items ?? []
+        let collectedLibraryItems = libraryContent.sections
+            .first(where: { $0.kind == .collectedPlaylists })?.items ?? []
+        let targetCoreID = Self.extractCoreNumericID(from: id)
+
+        let matchesItem: (MusicServiceItem) -> Bool = { candidate in
+            if candidate.id == id {
+                return true
+            }
+            if let targetCoreID,
+               let candidateCoreID = Self.extractCoreNumericID(from: candidate.id) {
+                return targetCoreID == candidateCoreID
+            }
+            return false
+        }
+
+        let isExplicitlyCreated = createdLibraryItems.contains(where: matchesItem)
+        let isExplicitlyCollected = collectedLibraryItems.contains(where: matchesItem)
+        if isExplicitlyCollected && !isExplicitlyCreated {
+            return nil
+        }
+
+        let breadcrumb = MusicServiceBreadcrumb(
+            id: id,
+            title: title,
+            subtitle: "",
+            artworkURL: nil,
+            itemType: itemType,
+            canPlay: true
+        )
+        if isLikedSongsPlaylist(breadcrumb) {
+            return nil
+        }
+
+        let playlists = webAccountStore.createdPlaylists
+        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        if let targetCoreID,
+           let matchedByID = playlists.first(where: { $0.id == targetCoreID }) {
+            return matchedByID.isLikedSongs ? nil : matchedByID
+        }
+        if isExplicitlyCreated, !normalizedTitle.isEmpty,
+           let matchedByTitle = playlists.first(where: {
+               $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalizedTitle
+           }) {
+            return matchedByTitle.isLikedSongs ? nil : matchedByTitle
+        }
+        return nil
+    }
+
+    private func performDeleteCreatedPlaylist(
+        itemID: String,
+        playlist: NetEaseWebPlaylist
+    ) async throws {
+        guard !playlist.isLikedSongs else {
+            throw NetEaseWebClientError.serverError(
+                code: -1,
+                message: String(localized: "“我喜欢的音乐”不支持删除。")
+            )
+        }
+
+        try await webAccountStore.deletePlaylist(id: playlist.id)
+
+        let normalizedName = playlist.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let updatedSections: [MusicServiceLibrarySection] = libraryContent.sections.compactMap { section in
+            guard section.kind == .createdPlaylists else { return section }
+            let remaining = section.items.filter { candidate in
+                if candidate.id == itemID {
+                    return false
+                }
+                if let candidateCoreID = Self.extractCoreNumericID(from: candidate.id),
+                   candidateCoreID == playlist.id {
+                    return false
+                }
+                return true
+            }
+            guard !remaining.isEmpty else { return nil }
+            return MusicServiceLibrarySection(
+                id: section.id,
+                title: section.title,
+                kind: section.kind,
+                items: remaining
+            )
+        }
+        libraryContent = MusicServiceLibraryContent(sections: updatedSections)
+
+        cachedFolderItemsByID.removeValue(forKey: itemID)
+        invalidateCachedPlaylist(matching: playlist)
+
+        let originalPinnedCount = pinnedPlaylists.count
+        pinnedPlaylists.removeAll { entry in
+            if entry.id == itemID {
+                return true
+            }
+            if let entryCoreID = Self.extractCoreNumericID(from: entry.id),
+               entryCoreID == playlist.id {
+                return true
+            }
+            if entry.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalizedName,
+               Self.extractCoreNumericID(from: entry.id) == nil {
+                return true
+            }
+            return false
+        }
+        if pinnedPlaylists.count != originalPinnedCount {
+            persistPinnedPlaylists()
+        }
     }
 
     /// 判断当前浏览目录是否对应直连账号的某一个自建歌单（排除专辑、艺人、私人电台与他人收藏歌单）。
@@ -1891,10 +2070,11 @@ final class NetEaseMusicStore {
         promotedPersonalItemIDs = []
         radarRecommendations = []
         featuredClassificationStatus = .idle
+        var deleteErrorMessage: String?
         do {
             try keychainStore.deleteCredentials(forServiceID: Self.netEaseServiceID)
         } catch {
-            errorMessage = error.localizedDescription
+            deleteErrorMessage = error.localizedDescription
         }
         credentials = nil
         isAuthorized = false
@@ -1918,7 +2098,7 @@ final class NetEaseMusicStore {
         cachedQualityAction = nil
         cachedQualityProbeItemID = nil
         sonosServiceAccountNickname = nil
-        errorMessage = nil
+        errorMessage = deleteErrorMessage
     }
 
     func loadSonosServiceAccountNickname(using speaker: SonosSpeaker) async {
@@ -2272,6 +2452,8 @@ final class NetEaseMusicStore {
                 )
             }
             return true
+        } catch where error.isCancellation {
+            return false
         } catch {
             if asNext {
                 errorMessage = String(localized: "将「\(item.title)」设为下一首播放失败：\(error.localizedDescription)")
@@ -2325,6 +2507,8 @@ final class NetEaseMusicStore {
                 on: speaker
             )
             return true
+        } catch where error.isCancellation {
+            return false
         } catch {
             errorMessage = String(localized: "将「\(title)」加入队列失败：\(error.localizedDescription)")
             return false
@@ -2338,6 +2522,11 @@ final class NetEaseMusicStore {
         authPollingTask?.cancel()
         authPollingTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if !Task.isCancelled {
+                    self.authPollingTask = nil
+                }
+            }
             let maxAttempts = 90
             for _ in 0..<maxAttempts {
                 try? await Task.sleep(for: .seconds(2))
@@ -2373,8 +2562,6 @@ final class NetEaseMusicStore {
             case .pending:
                 return false
             case .expired:
-                authPollingTask?.cancel()
-                authPollingTask = nil
                 pendingAuthSession = nil
                 pendingAuthSpeaker = nil
                 isAuthorizing = false
@@ -2382,8 +2569,6 @@ final class NetEaseMusicStore {
                 errorMessage = MusicServiceClientError.authorizationExpired.localizedDescription
                 return true
             case .authorized(let newCredentials):
-                authPollingTask?.cancel()
-                authPollingTask = nil
                 try keychainStore.saveCredentials(newCredentials)
                 await musicServiceClient.seedCredentials(newCredentials)
                 credentials = newCredentials
@@ -2405,8 +2590,6 @@ final class NetEaseMusicStore {
             return false
         } catch {
             guard !Task.isCancelled else { return true }
-            authPollingTask?.cancel()
-            authPollingTask = nil
             pendingAuthSession = nil
             pendingAuthSpeaker = nil
             isAuthorizing = false
@@ -3281,11 +3464,16 @@ final class NetEaseMusicStore {
             guard !children.isEmpty else { continue }
 
             let kind = classifyExploreSectionKind(outcome.container)
+            let normalizedItems: [MusicServiceItem] = if kind == .radio {
+                children.map { $0.asProgrammedRadio() }
+            } else {
+                children
+            }
             let section = MusicServiceExploreSection(
                 id: outcome.container.id,
                 title: kind.displayTitle ?? outcome.container.title,
                 kind: kind,
-                items: children
+                items: normalizedItems
             )
             fetchedSections.append((outcome.index, section))
         }

@@ -9,6 +9,7 @@ struct MusicSearchResultsView: View {
     var onPlayNextItem: ((MusicServiceItem) -> Void)? = nil
     var onEnqueueItem: ((MusicServiceItem) -> Void)? = nil
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
+    var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
 
     @State private var selectedCategoryID: String? = nil
     @State private var trackActions = NetEaseTrackActionCoordinator()
@@ -226,14 +227,16 @@ struct MusicSearchResultsView: View {
             if isCardCategory {
                 LazyVGrid(columns: gridColumns, spacing: itemSpacing) {
                     ForEach(items) { item in
+                        let resolvedItem = netEaseStore.resolvedItem(item)
                         MediaItemCardView(
-                            item: item,
+                            item: resolvedItem,
                             onOpen: onOpenItem,
                             onPlay: onPlayItem,
                             onEnqueue: onEnqueueItem,
-                            onUnlike: netEaseStore.collectedSectionKind(for: item) != nil ? onUnlikeItem : nil,
-                            isPinned: netEaseStore.isPinned(item),
-                            onTogglePin: { netEaseStore.togglePinned($0) }
+                            onUnlike: netEaseStore.collectedSectionKind(for: resolvedItem) != nil ? onUnlikeItem : nil,
+                            isPinned: netEaseStore.isPinned(resolvedItem),
+                            onTogglePin: { netEaseStore.togglePinned($0) },
+                            onDeletePlaylist: netEaseStore.deletableCreatedPlaylist(for: resolvedItem) != nil ? onDeletePlaylistItem : nil
                         )
                     }
                 }

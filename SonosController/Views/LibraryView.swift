@@ -7,6 +7,7 @@ struct LibraryView: View {
     let onPlayItem: (MusicServiceItem) -> Void
     var onEnqueueItem: ((MusicServiceItem) -> Void)? = nil
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
+    var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
 
     @AppStorage("librarySectionDisplayMode")
@@ -44,7 +45,8 @@ struct LibraryView: View {
             onOpenItem: onOpenItem,
             onPlayItem: onPlayItem,
             onEnqueueItem: onEnqueueItem,
-            onUnlikeItem: onUnlikeItem
+            onUnlikeItem: onUnlikeItem,
+            onDeletePlaylistItem: onDeletePlaylistItem
         )
         #if os(iOS)
         .toolbar {

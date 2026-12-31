@@ -546,6 +546,33 @@ struct NetEaseWebClient: Sendable {
         }
     }
 
+    /// 通过网易云官方直连通道删除用户自建歌单（服务端不支持删除「我喜欢的音乐」）。
+    func deletePlaylist(
+        playlistID: String,
+        cookie: String
+    ) async throws {
+        let trimmedID = playlistID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedID.isEmpty else {
+            throw NetEaseWebClientError.invalidResponse
+        }
+
+        let response = try await sendEAPIRequest(
+            apiPath: "/api/playlist/remove",
+            payload: [
+                "ids": "[\(trimmedID)]",
+                "e_r": false
+            ],
+            cookie: cookie
+        )
+        let decoded = try decodeJSON(PlaylistManipulateResponse.self, from: response.data)
+        if Self.isSessionExpiredCode(decoded.code) {
+            throw NetEaseWebClientError.sessionExpired
+        }
+        guard decoded.code == 200 else {
+            throw NetEaseWebClientError.serverError(code: decoded.code, message: decoded.resolvedMessage)
+        }
+    }
+
     private func submitPlaylistTrackManipulation(
         operation: PlaylistTrackOperation,
         trackIDsLiteral: String,

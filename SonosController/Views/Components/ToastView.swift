@@ -4,15 +4,31 @@ import SwiftUI
 struct ToastView: View {
     let toast: ToastItem
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var iconTransition: AnyTransition {
+        if reduceMotion {
+            .opacity
+        } else {
+            .scale(scale: 0.7).combined(with: .opacity)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-			leadingIcon
-				.font(.body.weight(.bold))
+            ZStack {
+                leadingIcon
+                    .id(toast.style)
+                    .transition(iconTransition)
+            }
+            .frame(width: 18, height: 18)
+
             Text(toast.message)
                 .font(.body.weight(.regular))
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
+                .contentTransition(.interpolate)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
@@ -27,14 +43,11 @@ struct ToastView: View {
         case .loading:
             ProgressView()
                 .controlSize(.small)
-        case .success(let systemImage):
+        case .success(let systemImage),
+             .info(let systemImage),
+             .error(let systemImage):
             Image(systemName: systemImage)
-				.foregroundStyle(.secondary)
-        case .info(let systemImage):
-            Image(systemName: systemImage)
-                .foregroundStyle(.secondary)
-        case .error(let systemImage):
-            Image(systemName: systemImage)
+                .font(.body.weight(.bold))
                 .foregroundStyle(.secondary)
         }
     }

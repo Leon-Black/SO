@@ -16,6 +16,7 @@ struct LocalSearchResultsView: View {
     var onPlayNextItem: ((MusicServiceItem) -> Void)? = nil
     let onEnqueueItem: (MusicServiceItem) -> Void
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
+    var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
     let onSwitchToCloud: () -> Void
 
     @State private var trackActions = NetEaseTrackActionCoordinator()
@@ -95,12 +96,6 @@ struct LocalSearchResultsView: View {
         netEaseStore.searchLibraryCachedAlbums(matching: trimmedQuery)
     }
 
-    private var hasLibraryMatches: Bool {
-        !filteredLibraryTracks.isEmpty
-            || !filteredLibraryAlbums.isEmpty
-            || !filteredLibrarySections.isEmpty
-    }
-
     var body: some View {
         Group {
             switch scope {
@@ -177,7 +172,8 @@ struct LocalSearchResultsView: View {
                                         onEnqueue: onEnqueueItem,
                                         onUnlike: netEaseStore.collectedSectionKind(for: resolvedItem) != nil ? onUnlikeItem : nil,
                                         isPinned: netEaseStore.isPinned(item),
-                                        onTogglePin: { netEaseStore.togglePinned($0) }
+                                        onTogglePin: { netEaseStore.togglePinned($0) },
+                                        onDeletePlaylist: netEaseStore.deletableCreatedPlaylist(for: resolvedItem) != nil ? onDeletePlaylistItem : nil
                                     )
                                 }
                             }
@@ -282,7 +278,8 @@ struct LocalSearchResultsView: View {
                                         onEnqueue: onEnqueueItem,
                                         onUnlike: netEaseStore.collectedSectionKind(for: resolvedItem) != nil ? onUnlikeItem : nil,
                                         isPinned: netEaseStore.isPinned(item),
-                                        onTogglePin: { netEaseStore.togglePinned($0) }
+                                        onTogglePin: { netEaseStore.togglePinned($0) },
+                                        onDeletePlaylist: netEaseStore.deletableCreatedPlaylist(for: resolvedItem) != nil ? onDeletePlaylistItem : nil
                                     )
                                 }
                             }

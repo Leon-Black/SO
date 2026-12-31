@@ -16,10 +16,10 @@ struct LyricWordTimedTextRenderer: TextRenderer {
     let restingOpacity: Double
     let glowOpacity: Double
 
-    /// 预留上下绘制溢出区，避免字符上浮或微光阴影被边界裁切，且不改变布局高度。
+    /// 预留上下绘制溢出区，避免字符上浮或长拖音微光阴影被边界裁切，且不改变布局高度。
     var displayPadding: EdgeInsets {
-        let vertical = liftDistance + 8
-        return EdgeInsets(top: vertical, leading: 6, bottom: vertical, trailing: 6)
+        let vertical = liftDistance * 1.4 + 12
+        return EdgeInsets(top: vertical, leading: 8, bottom: vertical, trailing: 8)
     }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
@@ -55,6 +55,8 @@ struct LyricWordTimedTextRenderer: TextRenderer {
                     continue
                 }
 
+                let sustainEmphasis = Self.sustainEmphasis(for: duration)
+
                 if shouldAnimateByLetter(word.text),
                    let letterRange = activeLetterSliceRange(for: word.text, totalSlices: run.count),
                    letterRange.count >= 2 {
@@ -63,11 +65,17 @@ struct LyricWordTimedTextRenderer: TextRenderer {
                         letterRange: letterRange,
                         elapsed: elapsed,
                         duration: duration,
+                        sustainEmphasis: sustainEmphasis,
                         in: &context
                     )
                 } else {
                     let localProgress = min(max(elapsed / duration, 0), 1)
-                    drawRun(run, progress: localProgress, in: &context)
+                    drawRun(
+                        run,
+                        progress: localProgress,
+                        sustainEmphasis: sustainEmphasis,
+                        in: &context
+                    )
                 }
             }
         }
@@ -86,10 +94,11 @@ struct LyricWordTimedTextRenderer: TextRenderer {
     private func drawRun(
         _ run: Text.Layout.Run,
         progress: Double,
+        sustainEmphasis: Double,
         in context: inout GraphicsContext
     ) {
         var copy = context
-        applyWaveTransform(to: &copy, progress: progress)
+        applyWaveTransform(to: &copy, progress: progress, sustainEmphasis: sustainEmphasis)
         copy.draw(run, options: .disablesSubpixelQuantization)
     }
 
@@ -100,6 +109,7 @@ struct LyricWordTimedTextRenderer: TextRenderer {
         letterRange: Range<Int>,
         elapsed: Double,
         duration: Double,
+        sustainEmphasis: Double,
         in context: inout GraphicsContext
     ) {
         let letterCount = letterRange.count
@@ -108,37 +118,48 @@ struct LyricWordTimedTextRenderer: TextRenderer {
         let maxIndex = Double(letterCount - 1)
 
         for (sliceIndex, slice) in run.enumerated() {
-            guard letterRange.contains(sliceIndex) else {
-                context.draw(slice, options: .disablesSubpixelQuantization)
-                continue
-            }
-
-            let letterOffset = Double(sliceIndex - letterRange.lowerBound)
+            let clampedSlice = min(max(sliceIndex, letterRange.lowerBound), letterRange.upperBound - 1)
+            let letterOffset = Double(clampedSlice - letterRange.lowerBound)
             let letterDelay = staggerSpan * (letterOffset / maxIndex)
             let localProgress = min(max((elapsed - letterDelay) / letterDuration, 0), 1)
 
             var copy = context
-            applyWaveTransform(to: &copy, progress: localProgress)
+            applyWaveTransform(to: &copy, progress: localProgress, sustainEmphasis: sustainEmphasis)
             copy.draw(slice, options: .disablesSubpixelQuantization)
         }
     }
 
-    private func applyWaveTransform(to context: inout GraphicsContext, progress: Double) {
+    private func applyWaveTransform(
+        to context: inout GraphicsContext,
+        progress: Double,
+        sustainEmphasis: Double
+    ) {
         let liftFactor = easedLift(progress)
         let opacityFactor = easedOpacity(progress)
-        let glowFactor = sin(progress * .pi)
+        let rawGlow = sin(progress * .pi)
+        let glowFactor = sustainEmphasis > 0 ? pow(max(rawGlow, 0), 0.72) : rawGlow
 
-        context.translateBy(x: 0, y: liftDistance * (1 - liftFactor))
+        let baseLift = liftDistance * (1 - liftFactor)
+        let sustainFloat = liftDistance * 0.35 * CGFloat(sustainEmphasis * glowFactor)
+        context.translateBy(x: 0, y: baseLift - sustainFloat)
         context.opacity *= restingOpacity + (1 - restingOpacity) * opacityFactor
 
         if glowOpacity > 0, glowFactor > 0.02 {
+            let effectiveGlowOpacity = min(glowOpacity * (1 + 0.45 * sustainEmphasis), 0.85)
+            let effectiveGlowRadius: CGFloat = 6 + 5 * CGFloat(sustainEmphasis)
             context.addFilter(
                 .shadow(
-                    color: .white.opacity(glowOpacity * glowFactor),
-                    radius: 6
+                    color: .white.opacity(effectiveGlowOpacity * glowFactor),
+                    radius: effectiveGlowRadius
                 )
             )
         }
+    }
+
+    /// 长拖音（>= 0.85 秒）返回 0...1 的强调系数，在 2.0 秒处达到满额。
+    private static func sustainEmphasis(for duration: Double) -> Double {
+        guard duration >= 0.85 else { return 0 }
+        return min((duration - 0.85) / 1.15, 1.0)
     }
 
     /// 仅对包含至少 2 个拉丁字母且不含表意文字的词元启用逐字母上浮，
@@ -262,11 +283,13 @@ struct LyricWaveText: View {
                 && scenePhase != .background
 
             TimelineView(.animation(paused: !shouldRunLiveTimeline)) { context in
-                let playbackTime: Double = if isActive, isPlaying, let liveElapsedTime {
-                    liveElapsedTime(context.date) + timeLeadOffset
+                let rawPlaybackTime: Double = if isActive, isPlaying, let liveElapsedTime {
+                    liveElapsedTime(context.date)
                 } else {
-                    fallbackTime + timeLeadOffset
+                    fallbackTime
                 }
+                let effectiveLead = (isPlaying && rawPlaybackTime > 0.01) ? timeLeadOffset : 0
+                let playbackTime = rawPlaybackTime + effectiveLead
 
                 renderedText(
                     attributedText: attributedText,

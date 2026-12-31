@@ -48,15 +48,17 @@ final class NetEaseWebAccountStore {
     }
 
     #if DEBUG
-    /// 仅供 Xcode 预览使用：注入模拟账号或二维码状态，不读取系统钥匙串，也不发起真实网络请求。
+    /// 仅供 Xcode 预览使用：注入模拟账号、自建歌单或二维码状态，不读取系统钥匙串，也不发起真实网络请求。
     static func preview(
         account: NetEaseWebCredentials? = nil,
+        createdPlaylists: [NetEaseWebPlaylist] = [],
         qrURL: URL? = nil,
         qrStatus: NetEaseQRLoginStatus = .idle,
         sessionValidity: NetEaseWebSessionValidity = .valid
     ) -> NetEaseWebAccountStore {
         NetEaseWebAccountStore(
             previewAccount: account,
+            previewCreatedPlaylists: createdPlaylists,
             previewQRURL: qrURL,
             previewQRStatus: qrStatus,
             previewSessionValidity: sessionValidity
@@ -65,12 +67,14 @@ final class NetEaseWebAccountStore {
 
     private init(
         previewAccount: NetEaseWebCredentials?,
+        previewCreatedPlaylists: [NetEaseWebPlaylist],
         previewQRURL: URL?,
         previewQRStatus: NetEaseQRLoginStatus,
         previewSessionValidity: NetEaseWebSessionValidity
     ) {
         self.isPreviewInstance = true
         self.account = previewAccount
+        self.createdPlaylists = previewCreatedPlaylists
         self.qrURL = previewQRURL
         self.qrStatus = previewQRStatus
         self.sessionValidity = previewSessionValidity
@@ -156,7 +160,7 @@ final class NetEaseWebAccountStore {
                 sessionValidity = .invalid(NetEaseWebClientError.sessionExpired.localizedDescription)
             } catch {
                 guard !Task.isCancelled else { return }
-                sessionValidity = .invalid(error.localizedDescription)
+                sessionValidity = .unknown
             }
         }
     }
@@ -189,6 +193,7 @@ final class NetEaseWebAccountStore {
 
     /// 拉取当前直连账号的自建歌单列表，供曲目菜单中的“添加到歌单”使用。
     func loadCreatedPlaylistsIfNeeded(forceRefresh: Bool = false) async {
+        guard !isPreviewInstance else { return }
         guard let currentAccount = account else {
             createdPlaylists = []
             return
@@ -237,6 +242,7 @@ final class NetEaseWebAccountStore {
 
     /// 拉取当前直连账号收藏的专辑列表，供音乐库「我收藏的专辑」分组展示。
     func loadCollectedAlbumsIfNeeded(forceRefresh: Bool = false) async {
+        guard !isPreviewInstance else { return }
         guard let currentAccount = account else {
             collectedAlbums = []
             return
@@ -374,6 +380,26 @@ final class NetEaseWebAccountStore {
             if kind == .album {
                 collectedAlbums.removeAll { $0.id == id }
             }
+            if sessionValidity != .valid {
+                sessionValidity = .valid
+            }
+        } catch NetEaseWebClientError.sessionExpired {
+            sessionValidity = .invalid(NetEaseWebClientError.sessionExpired.localizedDescription)
+            throw NetEaseWebClientError.sessionExpired
+        }
+    }
+
+    /// 通过网易云官方直连通道删除用户自建歌单，并同步从本地自建歌单列表中移除。
+    func deletePlaylist(id: String) async throws {
+        guard let currentAccount = account else {
+            throw NetEaseWebClientError.sessionExpired
+        }
+        do {
+            try await client.deletePlaylist(
+                playlistID: id,
+                cookie: currentAccount.cookie
+            )
+            createdPlaylists.removeAll { $0.id == id }
             if sessionValidity != .valid {
                 sessionValidity = .valid
             }

@@ -122,6 +122,28 @@ struct MusicServiceItem: Identifiable, Hashable, Sendable {
         )
     }
 
+    /// 归一化为直接播放的编排电台（无播放列表结构，与首页私人电台一致）。
+    func asProgrammedRadio() -> MusicServiceItem {
+        guard !isProgrammedRadio || !canPlay || canEnumerate else { return self }
+        return MusicServiceItem(
+            id: id,
+            title: title,
+            subtitle: subtitle,
+            artist: artist,
+            album: album,
+            artistID: artistID,
+            albumID: albumID,
+            artworkURL: artworkURL,
+            itemType: "program",
+            isContainer: isContainer,
+            canPlay: true,
+            canEnumerate: false,
+            durationSeconds: durationSeconds,
+            mimeType: mimeType,
+            isFavorite: isFavorite
+        )
+    }
+
     /// 能展开且能直接播放（悬停时显示播放按钮）。
     var supportsHoverPlay: Bool {
         isBrowsable && canPlay

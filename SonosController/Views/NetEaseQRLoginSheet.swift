@@ -5,13 +5,22 @@ import SwiftUI
 struct NetEaseQRLoginSheet: View {
     @Bindable var webAccountStore: NetEaseWebAccountStore
     var isPresentedAsSheet: Bool = false
+    var startsInSwitchAccountMode: Bool = false
     @Environment(\.dismiss) private var dismiss
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    #endif
 
-    @State private var isSwitchingAccount = false
+    @State private var isSwitchingAccount: Bool
     @State private var qrCGImage: CGImage?
+
+    init(
+        webAccountStore: NetEaseWebAccountStore,
+        isPresentedAsSheet: Bool = false,
+        startsInSwitchAccountMode: Bool = false
+    ) {
+        self.webAccountStore = webAccountStore
+        self.isPresentedAsSheet = isPresentedAsSheet
+        self.startsInSwitchAccountMode = startsInSwitchAccountMode
+        self._isSwitchingAccount = State(initialValue: startsInSwitchAccountMode)
+    }
 
     private var shouldShowQRFlow: Bool {
         !webAccountStore.isSignedIn || isSwitchingAccount
@@ -21,7 +30,7 @@ struct NetEaseQRLoginSheet: View {
         #if os(macOS)
         !isPresentedAsSheet
         #else
-        horizontalSizeClass != .compact
+        false
         #endif
     }
 
@@ -30,7 +39,7 @@ struct NetEaseQRLoginSheet: View {
             if usesPopoverLayout {
                 accountContent
                     .padding(shouldShowQRFlow ? 20 : 16)
-                    .frame(width: shouldShowQRFlow ? 240 : 280)
+                    .frame(width: shouldShowQRFlow ? 260 : 280)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 NavigationStack {
@@ -59,7 +68,7 @@ struct NetEaseQRLoginSheet: View {
             }
         }
         .onAppear {
-            if !webAccountStore.isSignedIn {
+            if !webAccountStore.isSignedIn || isSwitchingAccount {
                 webAccountStore.startQRLogin()
             } else if webAccountStore.sessionValidity == .unknown {
                 webAccountStore.validateSession()
@@ -412,17 +421,19 @@ private enum QRCodeImageRenderer {
 }
 
 extension View {
-    /// 统一处理歌单详情与搜索结果页的网易云操作报错弹窗（会话过期时引导重新扫码登录）。
+    /// 统一处理歌单详情、搜索结果与正在播放页的网易云操作报错弹窗（会话过期时引导重新扫码登录）。
     func netEaseActionErrorAlert(
         isPresented: Binding<Bool>,
         message: String,
         needsWebLogin: Binding<Bool>,
-        webAccountStore: NetEaseWebAccountStore
+        webAccountStore: NetEaseWebAccountStore?,
+        onBeforePromptLogin: (() -> Void)? = nil
     ) -> some View {
         alert("操作失败", isPresented: isPresented) {
-            if needsWebLogin.wrappedValue {
+            if needsWebLogin.wrappedValue, let webAccountStore {
                 Button("重新扫码登录") {
                     needsWebLogin.wrappedValue = false
+                    onBeforePromptLogin?()
                     webAccountStore.isShowingLoginSheet = true
                 }
             }

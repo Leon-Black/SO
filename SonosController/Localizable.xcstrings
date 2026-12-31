@@ -4,6 +4,23 @@
     " / " : {
       "shouldTranslate" : false
     },
+    "“我喜欢的音乐”不支持删除。" : {
+      "comment" : "尝试删除系统默认红心歌单时的错误提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Liked Songs” cannot be deleted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“我喜欢的音乐”不支持删除。"
+          }
+        }
+      }
+    },
     "「%@」中没有匹配曲目，可以切换到云端继续搜索。" : {
       "localizations" : {
         "en" : {
@@ -802,6 +819,74 @@
         }
       }
     },
+    "删除" : {
+      "comment" : "删除确认弹窗中的危险操作按钮",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除"
+          }
+        }
+      }
+    },
+    "删除歌单" : {
+      "comment" : "自建歌单右键或长按菜单中的删除操作",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Playlist"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除歌单"
+          }
+        }
+      }
+    },
+    "删除歌单？" : {
+      "comment" : "删除自建歌单的二次确认弹窗标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Playlist?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除歌单？"
+          }
+        }
+      }
+    },
+    "删除歌单失败" : {
+      "comment" : "删除自建歌单失败时的弹窗标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to Delete Playlist"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除歌单失败"
+          }
+        }
+      }
+    },
     "刷新" : {
       "localizations" : {
         "en" : {
@@ -833,6 +918,9 @@
           }
         }
       }
+    },
+    "前奏或间奏中" : {
+
     },
     "前往" : {
       "localizations" : {
@@ -1298,6 +1386,23 @@
         }
       }
     },
+    "将永久删除歌单「%@」，此操作无法撤销。" : {
+      "comment" : "删除自建歌单确认弹窗的说明文案，参数为歌单名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This will permanently delete the playlist “%@”. This action cannot be undone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将永久删除歌单「%@」，此操作无法撤销。"
+          }
+        }
+      }
+    },
     "尚未登录网易云音乐" : {
       "localizations" : {
         "en" : {
@@ -1342,6 +1447,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已停止"
+          }
+        }
+      }
+    },
+    "已删除「%@」" : {
+      "comment" : "删除自建歌单成功后的提示条文案，参数为歌单名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已删除「%@」"
           }
         }
       }
@@ -2923,7 +3045,21 @@
       }
     },
     "暂无自建歌单" : {
-
+      "comment" : "添加到歌单浮层或菜单中当前账号没有自建歌单时的空状态提示。",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Created Playlists"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无自建歌单"
+          }
+        }
+      }
     },
     "暂无资料库内容" : {
       "localizations" : {
@@ -3660,6 +3796,23 @@
         }
       }
     },
+    "正在删除「%@」…" : {
+      "comment" : "删除自建歌单进行中的提示条文案，参数为歌单名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleting “%@”…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在删除「%@」…"
+          }
+        }
+      }
+    },
     "正在加入播放队列" : {
       "localizations" : {
         "en" : {
@@ -4223,6 +4376,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用于同步收藏专辑以及向歌单添加或移除歌曲。"
+          }
+        }
+      }
+    },
+    "用于管理歌单与喜爱的专辑。" : {
+      "comment" : "设置页扩展功能授权已登录时的底部说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used for managing playlists and favorite albums."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于管理歌单与喜爱的专辑。"
+          }
+        }
+      }
+    },
+    "用于通过 Sonos 内置音乐服务浏览音乐并直接在音箱上播放。" : {
+      "comment" : "设置页 Sonos 音乐服务已授权时的底部说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used for browsing music through Sonos and playing directly on your speakers."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于通过 Sonos 内置音乐服务浏览音乐并直接在音箱上播放。"
           }
         }
       }
@@ -4987,6 +5174,23 @@
         }
       }
     },
+    "该歌单不支持删除。" : {
+      "comment" : "尝试删除非自建歌单时的错误提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This playlist cannot be deleted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该歌单不支持删除。"
+          }
+        }
+      }
+    },
     "该账号用于直连网易云音乐服务，与 Sonos 播放授权相互独立，退出不会影响当前音箱播放。" : {
       "localizations" : {
         "en" : {
@@ -5325,40 +5529,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这首歌已经在这个歌单里了"
-          }
-        }
-      }
-    },
-    "用于管理歌单与喜爱的专辑。" : {
-      "comment" : "设置页扩展功能授权已登录时的底部说明",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Used for managing playlists and favorite albums."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于管理歌单与喜爱的专辑。"
-          }
-        }
-      }
-    },
-    "用于通过 Sonos 内置音乐服务浏览音乐并直接在音箱上播放。" : {
-      "comment" : "设置页 Sonos 音乐服务已授权时的底部说明",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Used for browsing music through Sonos and playing directly on your speakers."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于通过 Sonos 内置音乐服务浏览音乐并直接在音箱上播放。"
           }
         }
       }

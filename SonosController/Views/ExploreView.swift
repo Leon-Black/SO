@@ -7,6 +7,7 @@ struct ExploreView: View {
     let onPlayItem: (MusicServiceItem) -> Void
     var onEnqueueItem: ((MusicServiceItem) -> Void)? = nil
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
+    var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
 
     @AppStorage("exploreSectionDisplayMode")
@@ -59,6 +60,7 @@ struct ExploreView: View {
             onPlayItem: onPlayItem,
             onEnqueueItem: onEnqueueItem,
             onUnlikeItem: onUnlikeItem,
+            onDeletePlaylistItem: onDeletePlaylistItem,
             onHideItem: { item, section in
                 withAnimation(.easeInOut(duration: 0.2)) {
                     netEaseStore.hideExploreItem(item, sectionTitle: section.title)
@@ -207,10 +209,10 @@ struct ExploreView: View {
                         title: "城市深夜电台",
                         subtitle: "治愈系晚安节目",
                         artworkURL: nil,
-                        itemType: "collection",
+                        itemType: "program",
                         isContainer: true,
-                        canPlay: false,
-                        canEnumerate: true,
+                        canPlay: true,
+                        canEnumerate: false,
                         durationSeconds: 0,
                         mimeType: ""
                     )

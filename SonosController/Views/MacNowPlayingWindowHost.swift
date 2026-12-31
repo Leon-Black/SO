@@ -56,6 +56,9 @@ final class MacNowPlayingController {
         self.commandRouter = commandRouter
         self.onOpenDestinationItem = onOpenDestinationItem
         syncCommandRouterState()
+        if isPresented, let parentWindow {
+            presentOverlay(on: parentWindow)
+        }
     }
 
     func open(panel: NowPlayingView.RightPanel? = nil) {
@@ -129,10 +132,13 @@ final class MacNowPlayingController {
         commandRouter.canToggleSidebar = !isPresented
     }
 
-    private func ensureOverlayWindow(for parent: NSWindow) -> OverlayWindow {
+    private func ensureOverlayWindow(for parent: NSWindow) -> OverlayWindow? {
         if let existing = overlayWindow {
             existing.parentActionTarget = parent
             return existing
+        }
+        guard let store, let netEaseStore, let toastStore else {
+            return nil
         }
 
         let window = OverlayWindow(
@@ -161,9 +167,9 @@ final class MacNowPlayingController {
 
         let rootView = OverlayRootView(
             controller: self,
-            store: store ?? PlayerStore(),
-            netEaseStore: netEaseStore ?? NetEaseMusicStore(),
-            toastStore: toastStore ?? ToastStore(),
+            store: store,
+            netEaseStore: netEaseStore,
+            toastStore: toastStore,
             onDismissAnimationCompleted: { [weak self] in
                 self?.finalizeDismissIfNeeded()
             }
@@ -182,7 +188,7 @@ final class MacNowPlayingController {
     }
 
     private func presentOverlay(on parent: NSWindow) {
-        let window = ensureOverlayWindow(for: parent)
+        guard let window = ensureOverlayWindow(for: parent) else { return }
 
         syncFrameAndChrome(for: window, with: parent)
         window.ignoresMouseEvents = false
@@ -650,7 +656,7 @@ private struct MacToolbarCircleToggleButton: View {
     var body: some View {
         let button = Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 14, weight: .semibold))
                 .frame(width: 30, height: 30)
                 .background(backgroundColor, in: Circle())
                 .contentShape(Circle())
@@ -709,8 +715,8 @@ private struct MacLyricsTranslationButton: View {
                 showTranslation.toggle()
             }
         } label: {
-            Image(systemName: "translate")
-                .font(.system(size: 14, weight: .medium))
+            Image(systemName: "character.bubble")
+                .font(.system(size: 14, weight: .semibold))
                 .frame(width: 24, height: 24)
         }
         .buttonBorderShape(.circle)

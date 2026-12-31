@@ -43,11 +43,16 @@ struct MainNavigationView: View {
     @State private var iosActivePanel: NowPlayingView.RightPanel = .none
     @Namespace private var nowPlayingTransition
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.colorScheme) private var systemColorScheme
     #endif
 
     @State private var isShowingUnlikeError = false
     @State private var unlikeErrorMessage = ""
     @State private var unlikeErrorNeedsWebLogin = false
+    @State private var pendingPlaylistDeletion: PendingPlaylistDeletion?
+    @State private var isShowingDeletePlaylistError = false
+    @State private var deletePlaylistErrorMessage = ""
+    @State private var deletePlaylistErrorNeedsWebLogin = false
     @State private var fallbackToastStore = ToastStore()
     @State private var fallbackSettingsCoordinator = SettingsCoordinator()
     @Environment(ToastStore.self) private var injectedToastStore: ToastStore?
@@ -136,6 +141,41 @@ struct MainNavigationView: View {
                 }
             } message: {
                 Text(unlikeErrorMessage)
+            }
+            .alert(
+                "删除歌单？",
+                isPresented: Binding(
+                    get: { pendingPlaylistDeletion != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            pendingPlaylistDeletion = nil
+                        }
+                    }
+                ),
+                presenting: pendingPlaylistDeletion
+            ) { target in
+                Button("删除", role: .destructive) {
+                    pendingPlaylistDeletion = nil
+                    confirmDeletePlaylist(target)
+                }
+                Button("取消", role: .cancel) {
+                    pendingPlaylistDeletion = nil
+                }
+            } message: { target in
+                Text("将永久删除歌单「\(target.title)」，此操作无法撤销。")
+            }
+            .alert("删除歌单失败", isPresented: $isShowingDeletePlaylistError) {
+                if deletePlaylistErrorNeedsWebLogin {
+                    Button("重新扫码登录") {
+                        deletePlaylistErrorNeedsWebLogin = false
+                        netEaseStore.webAccountStore.isShowingLoginSheet = true
+                    }
+                }
+                Button("确定", role: .cancel) {
+                    deletePlaylistErrorNeedsWebLogin = false
+                }
+            } message: {
+                Text(deletePlaylistErrorMessage)
             }
     }
 
@@ -285,6 +325,19 @@ struct MainNavigationView: View {
                                     netEaseStore.unpinPlaylist(id: playlist.id)
                                 }
                                 .labelStyle(.titleAndIcon)
+
+                                if netEaseStore.deletableCreatedPlaylist(for: playlist) != nil {
+                                    Divider()
+                                    let deleteDescriptor = MediaAction.deletePlaylist
+                                    Button(
+                                        deleteDescriptor.title,
+                                        systemImage: deleteDescriptor.systemImage,
+                                        role: .destructive
+                                    ) {
+                                        pendingPlaylistDeletion = .pinnedFolder(playlist)
+                                    }
+                                    .labelStyle(.titleAndIcon)
+                                }
                             }
                         }
                     }
@@ -460,6 +513,7 @@ struct MainNavigationView: View {
                 onPlayItem: playItem,
                 onEnqueueItem: enqueueItemInBackground,
                 onUnlikeItem: unlikeLibraryItem,
+                onDeletePlaylistItem: requestDeletePlaylist,
                 onOpenSection: openHomeSectionOnMac
             )
             .navigationTitle(SidebarSection.home.title)
@@ -470,7 +524,8 @@ struct MainNavigationView: View {
                 onOpenItem: openItemOnMac,
                 onPlayItem: playItem,
                 onEnqueueItem: enqueueItemInBackground,
-                onUnlikeItem: unlikeLibraryItem
+                onUnlikeItem: unlikeLibraryItem,
+                onDeletePlaylistItem: requestDeletePlaylist
             )
             .navigationTitle(SidebarSection.library.title)
         case .section(.explore):
@@ -480,7 +535,8 @@ struct MainNavigationView: View {
                 onOpenItem: openItemOnMac,
                 onPlayItem: playItem,
                 onEnqueueItem: enqueueItemInBackground,
-                onUnlikeItem: unlikeLibraryItem
+                onUnlikeItem: unlikeLibraryItem,
+                onDeletePlaylistItem: requestDeletePlaylist
             )
             .navigationTitle(SidebarSection.explore.title)
         case .pinnedPlaylist(let playlistID):
@@ -499,7 +555,8 @@ struct MainNavigationView: View {
                     onEnqueueItem: enqueueItem,
                     onPlayItems: playItems,
                     onEnqueueItems: enqueueItems,
-                    onUnlikeItem: unlikeLibraryItem
+                    onUnlikeItem: unlikeLibraryItem,
+                    onDeletePlaylistItem: requestDeletePlaylist
                 )
                 .id(playlist.id)
             } else {
@@ -510,6 +567,7 @@ struct MainNavigationView: View {
                     onPlayItem: playItem,
                     onEnqueueItem: enqueueItemInBackground,
                     onUnlikeItem: unlikeLibraryItem,
+                    onDeletePlaylistItem: requestDeletePlaylist,
                     onOpenSection: openHomeSectionOnMac
                 )
                 .navigationTitle(SidebarSection.home.title)
@@ -527,7 +585,8 @@ struct MainNavigationView: View {
                 onOpenItem: openItemOnMac,
                 onPlayItem: playItem,
                 onEnqueueItem: enqueueItemInBackground,
-                onUnlikeItem: unlikeLibraryItem
+                onUnlikeItem: unlikeLibraryItem,
+                onDeletePlaylistItem: requestDeletePlaylist
             )
         case .folder(let folder):
             NetEaseFolderDetailView(
@@ -544,7 +603,8 @@ struct MainNavigationView: View {
                 onEnqueueItem: enqueueItem,
                 onPlayItems: playItems,
                 onEnqueueItems: enqueueItems,
-                onUnlikeItem: unlikeLibraryItem
+                onUnlikeItem: unlikeLibraryItem,
+                onDeletePlaylistItem: requestDeletePlaylist
             )
         case .search(let query, let scope):
             switch scope {
@@ -564,6 +624,7 @@ struct MainNavigationView: View {
                     },
                     onEnqueueItem: enqueueItemInBackground,
                     onUnlikeItem: unlikeLibraryItem,
+                    onDeletePlaylistItem: requestDeletePlaylist,
                     onSwitchToCloud: {
                         submitMacCloudSearch(query: query)
                     }
@@ -582,7 +643,8 @@ struct MainNavigationView: View {
                         }
                     },
                     onEnqueueItem: enqueueItemInBackground,
-                    onUnlikeItem: unlikeLibraryItem
+                    onUnlikeItem: unlikeLibraryItem,
+                    onDeletePlaylistItem: requestDeletePlaylist
                 )
                 .navigationTitle(String(localized: "搜索云端"))
             }
@@ -645,6 +707,7 @@ struct MainNavigationView: View {
                         onPlayItem: playItem,
                         onEnqueueItem: enqueueItemInBackground,
                         onUnlikeItem: unlikeLibraryItem,
+                        onDeletePlaylistItem: requestDeletePlaylist,
                         onOpenSection: { destination in
                             homePath.append(.section(destination))
                         }
@@ -672,7 +735,8 @@ struct MainNavigationView: View {
                                 onEnqueueItem: enqueueItem,
                                 onPlayItems: playItems,
                                 onEnqueueItems: enqueueItems,
-                                onUnlikeItem: unlikeLibraryItem
+                                onUnlikeItem: unlikeLibraryItem,
+                                onDeletePlaylistItem: requestDeletePlaylist
                             )
                         case .section(let destination):
                             HomePlaylistSectionView(
@@ -684,7 +748,8 @@ struct MainNavigationView: View {
                                 },
                                 onPlayItem: playItem,
                                 onEnqueueItem: enqueueItemInBackground,
-                                onUnlikeItem: unlikeLibraryItem
+                                onUnlikeItem: unlikeLibraryItem,
+                                onDeletePlaylistItem: requestDeletePlaylist
                             )
                         }
                     }
@@ -703,6 +768,7 @@ struct MainNavigationView: View {
                         onPlayItem: playItem,
                         onEnqueueItem: enqueueItemInBackground,
                         onUnlikeItem: unlikeLibraryItem,
+                        onDeletePlaylistItem: requestDeletePlaylist,
                         onOpenSettings: { isShowingSettings = true }
                     )
                     .navigationTitle(SidebarSection.library.title)
@@ -720,7 +786,8 @@ struct MainNavigationView: View {
                             onEnqueueItem: enqueueItem,
                             onPlayItems: playItems,
                             onEnqueueItems: enqueueItems,
-                            onUnlikeItem: unlikeLibraryItem
+                            onUnlikeItem: unlikeLibraryItem,
+                            onDeletePlaylistItem: requestDeletePlaylist
                         )
                     }
                 }
@@ -738,6 +805,7 @@ struct MainNavigationView: View {
                         onPlayItem: playItem,
                         onEnqueueItem: enqueueItemInBackground,
                         onUnlikeItem: unlikeLibraryItem,
+                        onDeletePlaylistItem: requestDeletePlaylist,
                         onOpenSettings: { isShowingSettings = true }
                     )
                     .navigationTitle(SidebarSection.explore.title)
@@ -755,7 +823,8 @@ struct MainNavigationView: View {
                             onEnqueueItem: enqueueItem,
                             onPlayItems: playItems,
                             onEnqueueItems: enqueueItems,
-                            onUnlikeItem: unlikeLibraryItem
+                            onUnlikeItem: unlikeLibraryItem,
+                            onDeletePlaylistItem: requestDeletePlaylist
                         )
                     }
                 }
@@ -784,6 +853,7 @@ struct MainNavigationView: View {
                                 },
                                 onEnqueueItem: enqueueItemInBackground,
                                 onUnlikeItem: unlikeLibraryItem,
+                                onDeletePlaylistItem: requestDeletePlaylist,
                                 onSwitchToCloud: switchIOSSearchToCloud
                             )
                         case .cloud:
@@ -809,7 +879,8 @@ struct MainNavigationView: View {
                                         }
                                     },
                                     onEnqueueItem: enqueueItemInBackground,
-                                    onUnlikeItem: unlikeLibraryItem
+                                    onUnlikeItem: unlikeLibraryItem,
+                                    onDeletePlaylistItem: requestDeletePlaylist
                                 )
                             }
                         }
@@ -877,7 +948,8 @@ struct MainNavigationView: View {
                             onEnqueueItem: enqueueItem,
                             onPlayItems: playItems,
                             onEnqueueItems: enqueueItems,
-                            onUnlikeItem: unlikeLibraryItem
+                            onUnlikeItem: unlikeLibraryItem,
+                            onDeletePlaylistItem: requestDeletePlaylist
                         )
                     }
                 }
@@ -911,6 +983,7 @@ struct MainNavigationView: View {
                 store: store,
                 netEaseStore: netEaseStore,
                 activePanel: $iosActivePanel,
+                sheetColorScheme: systemColorScheme,
                 onOpenDestinationItem: openItemOnIOS,
                 onDismiss: { isShowingNowPlaying = false }
             )
@@ -1295,6 +1368,53 @@ struct MainNavigationView: View {
         }
     }
 
+    private enum PendingPlaylistDeletion {
+        case item(MusicServiceItem)
+        case pinnedFolder(MusicServiceBreadcrumb)
+
+        var title: String {
+            switch self {
+            case .item(let item):
+                item.title
+            case .pinnedFolder(let folder):
+                folder.title
+            }
+        }
+    }
+
+    private func requestDeletePlaylist(_ item: MusicServiceItem) {
+        guard netEaseStore.deletableCreatedPlaylist(for: item) != nil else { return }
+        pendingPlaylistDeletion = .item(item)
+    }
+
+    private func confirmDeletePlaylist(_ target: PendingPlaylistDeletion) {
+        let title = target.title
+        let toastID = activeToastStore.showLoading(String(localized: "正在删除「\(title)」…"))
+        Task {
+            do {
+                switch target {
+                case .item(let item):
+                    try await netEaseStore.deleteCreatedPlaylist(item)
+                case .pinnedFolder(let folder):
+                    try await netEaseStore.deleteCreatedPlaylist(folder)
+                }
+                activeToastStore.finishLoadingSuccess(
+                    id: toastID,
+                    String(localized: "已删除「\(title)」")
+                )
+            } catch NetEaseWebClientError.sessionExpired {
+                activeToastStore.dismiss(id: toastID)
+                deletePlaylistErrorNeedsWebLogin = true
+                deletePlaylistErrorMessage = NetEaseWebClientError.sessionExpired.localizedDescription
+                isShowingDeletePlaylistError = true
+            } catch where error.isCancellation {
+                activeToastStore.dismiss(id: toastID)
+            } catch {
+                activeToastStore.finishLoadingError(id: toastID, error.localizedDescription)
+            }
+        }
+    }
+
     @discardableResult
     private func enqueueItem(_ item: MusicServiceItem) async -> Bool {
         await enqueueItem(item, asNext: false)
@@ -1354,6 +1474,10 @@ struct MainNavigationView: View {
                 .filter { !$0.isContainer }
                 .map { (title: $0.title, artist: $0.artist, artworkURL: $0.artworkURL) }
             store.registerFallbackArtworks(artworkEntries)
+            activeToastStore.show(
+                String(localized: "已将「\(title)」加入播放队列"),
+                style: .enqueue
+            )
             Task {
                 await store.refreshCurrentSpeaker(includeQueue: true)
             }

@@ -40,6 +40,10 @@ final class PlayerStore {
     private var trebleDebounceTask: Task<Void, Never>?
     private var bassRequestGeneration: UInt64 = 0
     private var trebleRequestGeneration: UInt64 = 0
+    private var loudnessRequestGeneration: UInt64 = 0
+    private var ledRequestGeneration: UInt64 = 0
+    private var buttonLockRequestGeneration: UInt64 = 0
+    private var crossfadeRequestGeneration: UInt64 = 0
     private var speakerSettingsLoadGeneration: UInt64 = 0
     private var lyricsTask: Task<Void, Never>?
     private var anchorCalibrationTask: Task<Void, Never>?
@@ -192,6 +196,10 @@ final class PlayerStore {
         pollingTask = nil
         volumeDebounceTask?.cancel()
         volumeDebounceTask = nil
+        bassDebounceTask?.cancel()
+        bassDebounceTask = nil
+        trebleDebounceTask?.cancel()
+        trebleDebounceTask = nil
         lyricsTask?.cancel()
         lyricsTask = nil
         anchorCalibrationTask?.cancel()
@@ -337,6 +345,7 @@ final class PlayerStore {
 
     /// 轻量刷新当前音箱的播放队列（首屏 100 首 + 后台自动分批补齐），不阻塞主状态轮询与收藏夹。
     func refreshQueue() async {
+        guard !ProcessInfo.processInfo.isRunningForXcodePreviews else { return }
         guard let speaker = selectedSpeaker, !isRefreshingQueueOnly else { return }
         isRefreshingQueueOnly = true
         let generation = beginNewQueueRefreshGeneration()
@@ -716,6 +725,8 @@ final class PlayerStore {
             return
         }
 
+        cancelQueuePagination()
+
         let startingPosition = queue[firstIndex].position
         let trackCount = source.count
         let insertBeforePosition: Int = if destination < queue.count {
@@ -774,6 +785,7 @@ final class PlayerStore {
 
     func removeQueueTrack(_ track: QueueTrack) {
         guard let speaker = selectedSpeaker else { return }
+        cancelQueuePagination()
         let removedPosition = track.position
 
         if let existingIndex = queue.firstIndex(where: { $0.id == track.id }) {
@@ -1217,11 +1229,15 @@ final class PlayerStore {
         guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
         let previous = loudness
         loudness = enabled
+        loudnessRequestGeneration &+= 1
+        let generation = loudnessRequestGeneration
         Task {
             do {
                 try await controller.setLoudness(enabled, on: speaker)
             } catch {
-                loudness = previous
+                if loudnessRequestGeneration == generation, speakerSettingsSpeakerID == speaker.id {
+                    loudness = previous
+                }
                 if !error.isCancellation {
                     reportOperationError(error.localizedDescription)
                 }
@@ -1236,6 +1252,12 @@ final class PlayerStore {
         let previousLoudness = loudness
         bassDebounceTask?.cancel()
         trebleDebounceTask?.cancel()
+        bassRequestGeneration &+= 1
+        trebleRequestGeneration &+= 1
+        loudnessRequestGeneration &+= 1
+        let bassGen = bassRequestGeneration
+        let trebleGen = trebleRequestGeneration
+        let loudnessGen = loudnessRequestGeneration
         bass = 0
         treble = 0
         loudness = true
@@ -1246,9 +1268,11 @@ final class PlayerStore {
                 async let resetLoudness: Void = controller.setLoudness(true, on: speaker)
                 _ = try await (resetBass, resetTreble, resetLoudness)
             } catch {
-                bass = previousBass
-                treble = previousTreble
-                loudness = previousLoudness
+                if speakerSettingsSpeakerID == speaker.id {
+                    if bassRequestGeneration == bassGen { bass = previousBass }
+                    if trebleRequestGeneration == trebleGen { treble = previousTreble }
+                    if loudnessRequestGeneration == loudnessGen { loudness = previousLoudness }
+                }
                 if !error.isCancellation {
                     reportOperationError(error.localizedDescription)
                 }
@@ -1260,11 +1284,15 @@ final class PlayerStore {
         guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
         let previous = ledEnabled
         ledEnabled = enabled
+        ledRequestGeneration &+= 1
+        let generation = ledRequestGeneration
         Task {
             do {
                 try await controller.setLEDState(enabled, on: speaker)
             } catch {
-                ledEnabled = previous
+                if ledRequestGeneration == generation, speakerSettingsSpeakerID == speaker.id {
+                    ledEnabled = previous
+                }
                 if !error.isCancellation {
                     reportOperationError(error.localizedDescription)
                 }
@@ -1276,11 +1304,15 @@ final class PlayerStore {
         guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
         let previous = buttonLockEnabled
         buttonLockEnabled = locked
+        buttonLockRequestGeneration &+= 1
+        let generation = buttonLockRequestGeneration
         Task {
             do {
                 try await controller.setButtonLockState(locked, on: speaker)
             } catch {
-                buttonLockEnabled = previous
+                if buttonLockRequestGeneration == generation, speakerSettingsSpeakerID == speaker.id {
+                    buttonLockEnabled = previous
+                }
                 if !error.isCancellation {
                     reportOperationError(error.localizedDescription)
                 }
@@ -1292,15 +1324,33 @@ final class PlayerStore {
         guard let speaker = targetSpeaker ?? selectedSpeaker else { return }
         let previous = crossfadeEnabled
         crossfadeEnabled = enabled
+        crossfadeRequestGeneration &+= 1
+        let generation = crossfadeRequestGeneration
         Task {
             do {
                 try await controller.setCrossfadeMode(enabled, on: speaker)
             } catch {
-                crossfadeEnabled = previous
+                if crossfadeRequestGeneration == generation, speakerSettingsSpeakerID == speaker.id {
+                    crossfadeEnabled = previous
+                }
                 if !error.isCancellation {
                     reportOperationError(error.localizedDescription)
                 }
             }
         }
     }
+
+    #if DEBUG
+    /// 仅供 Xcode 预览使用：设置播放进度锚点并锁定当前模拟歌词，避免视图出现时触发真实网络拉取。
+    func configurePreviewPlayback(
+        elapsedSeconds: Double,
+        lyricsDocument: LyricsDocument? = nil
+    ) {
+        syncPlaybackAnchor(elapsed: elapsedSeconds, isPlaying: playbackState.isPlaying, force: true)
+        if let lyricsDocument {
+            currentLyricsTrackIdentity = nowPlaying.lyricsIdentity
+            lyricsState = .loaded(lyricsDocument)
+        }
+    }
+    #endif
 }

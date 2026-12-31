@@ -10,7 +10,7 @@ enum ToastIcon {
     static let enqueue = "text.append"
 }
 
-enum ToastStyle: Equatable, Sendable {
+enum ToastStyle: Equatable, Hashable, Sendable {
     case loading
     case success(systemImage: String = ToastIcon.success)
     case info(systemImage: String = ToastIcon.info)

@@ -317,7 +317,7 @@ actor LyricsService {
 
         guard let url = components?.url else { return nil }
         var request = URLRequest(url: url)
-        request.setValue("SonosController/1.0 (https://github.com/local/sonos-controller)", forHTTPHeaderField: "User-Agent")
+        request.setValue("SO!/1.6 (https://github.com/Leon-Black/SO)", forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
@@ -339,7 +339,7 @@ actor LyricsService {
 
         guard let url = components?.url else { return nil }
         var request = URLRequest(url: url)
-        request.setValue("SonosController/1.0 (https://github.com/local/sonos-controller)", forHTTPHeaderField: "User-Agent")
+        request.setValue("SO!/1.6 (https://github.com/Leon-Black/SO)", forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {

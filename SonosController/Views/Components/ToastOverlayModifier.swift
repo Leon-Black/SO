@@ -20,12 +20,16 @@ private struct ToastOverlayHost: View {
         }
     }
 
-    private var animation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.2)
+    private var presenceAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.22)
+    }
+
+    private var contentAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
+        let overlay = ZStack(alignment: .top) {
             if let toast = activeToast {
                 ToastView(toast: toast)
                     .padding(.top, topPadding)
@@ -34,14 +38,26 @@ private struct ToastOverlayHost: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
-        .animation(animation, value: activeToast)
+        .animation(presenceAnimation, value: activeToast != nil)
+        .animation(contentAnimation, value: activeToast)
+
+        #if os(macOS)
+        overlay.ignoresSafeArea(edges: .top)
+        #else
+        overlay
+        #endif
     }
 }
 
 /// 在视图顶部安全区下方叠加悬浮提示条的统一修饰符。
 struct ToastOverlayModifier: ViewModifier {
+    #if os(macOS)
+    static let defaultTopPadding: CGFloat = 48
+    #else
+    static let defaultTopPadding: CGFloat = 0
+    #endif
+
     let toastStore: ToastStore
     let isActive: Bool
     let topPadding: CGFloat
@@ -62,7 +78,7 @@ extension View {
     func toastOverlay(
         toastStore: ToastStore,
         isActive: Bool = true,
-        topPadding: CGFloat = 48
+        topPadding: CGFloat = ToastOverlayModifier.defaultTopPadding
     ) -> some View {
         modifier(
             ToastOverlayModifier(
@@ -83,18 +99,29 @@ extension View {
             .font(.headline)
 
         HStack(spacing: 10) {
+            Button("模拟快速添加") {
+                let id = toastStore.showLoading("正在将「晴天」添加到「最爱」…")
+                Task {
+                    try? await Task.sleep(for: .milliseconds(120))
+                    toastStore.finishLoadingSuccess(id: id, "已将「晴天」添加到「最爱」")
+                }
+            }
+            Button("模拟慢速过渡") {
+                let id = toastStore.showLoading("正在将「晴天」添加到「最爱」…")
+                Task {
+                    try? await Task.sleep(for: .milliseconds(900))
+                    toastStore.finishLoadingSuccess(id: id, "已将「晴天」添加到「最爱」")
+                }
+            }
             Button("加载中") {
-                toastStore.showLoading("正在查找专辑「范特西」…")
-            }
-            Button("已添加到歌单") {
-                toastStore.showSuccess("已将「晴天」添加到「最爱」")
-            }
-            Button("歌曲已存在") {
-                toastStore.showInfo("这首歌已经在这个歌单里了")
+                toastStore.showLoading("正在查找专辑「范特西」…", delay: .zero)
             }
         }
 
         HStack(spacing: 10) {
+            Button("歌曲已存在") {
+                toastStore.showInfo("这首歌已经在这个歌单里了")
+            }
             Button("下一首播放") {
                 toastStore.show(
                     "已将「晴天」设为下一首播放",

@@ -10,16 +10,15 @@ struct NowPlayingView: View {
     @Bindable var store: PlayerStore
     var netEaseStore: NetEaseMusicStore? = nil
     @Binding var activePanel: RightPanel
+    var sheetColorScheme: ColorScheme? = nil
     var onOpenDestinationItem: ((MusicServiceItem) -> Void)? = nil
     var onDismiss: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(ToastStore.self) private var toastStore: ToastStore?
     @State private var lastNonEmptyPanel: RightPanel
-    @State private var resolvingLinkTask: Task<Void, Never>?
-    @State private var resolvingLinkToastID: UUID?
-    @State private var isShowingSpeakerIPAddress = false
     @State private var trackActions = NetEaseTrackActionCoordinator()
+    @State private var playlistPickerTarget: PlaylistPickerTarget?
 
     #if !os(macOS)
     @AppStorage("showLyricsTranslation") private var showLyricsTranslation = true
@@ -31,12 +30,14 @@ struct NowPlayingView: View {
         store: PlayerStore,
         netEaseStore: NetEaseMusicStore? = nil,
         activePanel: Binding<RightPanel> = .constant(.playlist),
+        sheetColorScheme: ColorScheme? = nil,
         onOpenDestinationItem: ((MusicServiceItem) -> Void)? = nil,
         onDismiss: (() -> Void)? = nil
     ) {
         self.store = store
         self.netEaseStore = netEaseStore
         self._activePanel = activePanel
+        self.sheetColorScheme = sheetColorScheme
         self._lastNonEmptyPanel = State(
             initialValue: activePanel.wrappedValue == .none ? .playlist : activePanel.wrappedValue
         )
@@ -66,18 +67,17 @@ struct NowPlayingView: View {
                 await netEaseStore.webAccountStore.loadCreatedPlaylistsIfNeeded()
             }
         }
-        .alert("操作失败", isPresented: $trackActions.isShowingActionError) {
-            if trackActions.actionErrorNeedsWebLogin {
-                Button("重新扫码登录") {
-                    trackActions.actionErrorNeedsWebLogin = false
-                    promptLoginForPlaylist()
-                }
+        .netEaseActionErrorAlert(
+            isPresented: $trackActions.isShowingActionError,
+            message: trackActions.actionErrorMessage,
+            needsWebLogin: $trackActions.actionErrorNeedsWebLogin,
+            webAccountStore: netEaseStore?.webAccountStore,
+            onBeforePromptLogin: onDismiss
+        )
+        .onChange(of: isWebSignedIn) { _, signedIn in
+            if !signedIn {
+                playlistPickerTarget = nil
             }
-            Button("确定", role: .cancel) {
-                trackActions.actionErrorNeedsWebLogin = false
-            }
-        } message: {
-            Text(trackActions.actionErrorMessage)
         }
         .onChange(of: activePanel) { _, newPanel in
             if newPanel != .none {
@@ -92,12 +92,8 @@ struct NowPlayingView: View {
             }
         }
         .onDisappear {
-            resolvingLinkTask?.cancel()
-            resolvingLinkTask = nil
-            if let resolvingLinkToastID {
-                toastStore?.dismiss(id: resolvingLinkToastID)
-                self.resolvingLinkToastID = nil
-            }
+            playlistPickerTarget = nil
+            trackActions.cancelPendingLinkResolution(toastStore: toastStore)
         }
     }
 
@@ -299,58 +295,14 @@ struct NowPlayingView: View {
               let onOpenDestinationItem else {
             return
         }
-
-        resolvingLinkTask?.cancel()
-        if let resolvingLinkToastID {
-            toastStore?.dismiss(id: resolvingLinkToastID)
-            self.resolvingLinkToastID = nil
-        }
-
-        let label = target.displayLabel
-        let displayName: String = switch target {
-        case .album: track.album
-        case .artist(let name): name
-        }
-        let loadingMessage = displayName.isEmpty
-            ? String(localized: "正在查找\(label)…")
-            : String(localized: "正在查找\(label)「\(displayName)」…")
-        let toastID = toastStore?.showLoading(loadingMessage)
-        resolvingLinkToastID = toastID
-
-        resolvingLinkTask = Task {
-            do {
-                let destination = try await netEaseStore.resolveDestinationItem(
-                    for: track.asLinkLookupItem,
-                    target: target,
-                    using: speaker
-                )
-                guard !Task.isCancelled else { return }
-                if let destination {
-                    toastStore?.dismiss(id: toastID)
-                    if resolvingLinkToastID == toastID {
-                        resolvingLinkToastID = nil
-                    }
-                    onOpenDestinationItem(destination)
-                } else {
-                    if resolvingLinkToastID == toastID {
-                        resolvingLinkToastID = nil
-                    }
-                    toastStore?.showInfo(
-                        displayName.isEmpty
-                            ? String(localized: "未找到对应的\(label)页面。")
-                            : String(localized: "未找到\(label)「\(displayName)」。")
-                    )
-                }
-            } catch where error.isCancellation {
-                return
-            } catch {
-                guard !Task.isCancelled else { return }
-                if resolvingLinkToastID == toastID {
-                    resolvingLinkToastID = nil
-                }
-                toastStore?.showError(error.localizedDescription)
-            }
-        }
+        trackActions.openMetadataLink(
+            for: track.asLinkLookupItem,
+            target: target,
+            netEaseStore: netEaseStore,
+            speaker: speaker,
+            toastStore: toastStore,
+            onOpenItem: onOpenDestinationItem
+        )
     }
 
     static func panelTransitionAnimation(reduceMotion: Bool) -> Animation {
@@ -433,11 +385,26 @@ struct NowPlayingView: View {
         )
     }
 
-    private func addNowPlayingToPlaylist(_ playlist: NetEaseWebPlaylist) {
-        guard let netEaseStore, store.nowPlaying.hasPlayableTrack else { return }
+    private func presentAddNowPlayingToPlaylist() {
+        guard store.nowPlaying.hasPlayableTrack else { return }
         let item = store.nowPlaying.asMusicServiceItem(id: nowPlayingSMAPITrackID ?? "")
+        playlistPickerTarget = PlaylistPickerTarget(
+            item: item,
+            title: store.nowPlaying.title,
+            artist: store.nowPlaying.artist
+        )
+        if let netEaseStore, isWebSignedIn, targetPlaylists.isEmpty {
+            Task {
+                await netEaseStore.webAccountStore.loadCreatedPlaylistsIfNeeded()
+            }
+        }
+    }
+
+    private func addSnapshotToPlaylist(_ target: PlaylistPickerTarget, playlist: NetEaseWebPlaylist) {
+        playlistPickerTarget = nil
+        guard let netEaseStore else { return }
         trackActions.addTrackToWebPlaylist(
-            item,
+            target.item,
             playlist: playlist,
             netEaseStore: netEaseStore,
             toastStore: toastStore
@@ -523,7 +490,7 @@ struct NowPlayingView: View {
         let likeDescriptor = MediaAction.toggleLike(isLiked: isNowPlayingLiked)
         let addDescriptor = isWebSignedIn ? MediaAction.addToPlaylist : MediaAction.addToPlaylistPrompt
 
-        return HStack(spacing: 8) {
+        return HStack(spacing: 2) {
             Button(
                 likeDescriptor.title,
                 systemImage: isNowPlayingLiked ? "heart.fill" : "heart"
@@ -537,7 +504,7 @@ struct NowPlayingView: View {
                     tone: .immersive,
                     shape: immersiveButtonShape,
                     containerSize: 44,
-                    symbolSize: 20,
+                    symbolSize: immersiveSecondarySymbolSize,
                     isSelected: isNowPlayingLiked
                 )
             )
@@ -547,33 +514,32 @@ struct NowPlayingView: View {
             #endif
 
             if isWebSignedIn {
-                Menu {
-                    if targetPlaylists.isEmpty {
-                        Text("暂无自建歌单")
-                    } else {
-                        ForEach(targetPlaylists) { playlist in
-                            Button(playlist.name) {
-                                addNowPlayingToPlaylist(playlist)
-                            }
-                        }
-                    }
-                } label: {
-                    Label(addDescriptor.title, systemImage: "plus")
+                Button(addDescriptor.title, systemImage: "plus") {
+                    presentAddNowPlayingToPlaylist()
                 }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
                 .buttonStyle(
                     .roundedSquareIcon(
                         tone: .immersive,
                         shape: immersiveButtonShape,
                         containerSize: 44,
-                        symbolSize: 20
+                        symbolSize: immersiveSecondarySymbolSize
                     )
                 )
                 .disabled(!canAddNowPlayingToPlaylist)
                 #if os(macOS)
                 .help(addDescriptor.title)
                 #endif
+                .popover(item: $playlistPickerTarget) { target in
+                    PlaylistPickerPopoverView(
+                        target: target,
+                        playlists: targetPlaylists,
+                        isLoading: netEaseStore?.webAccountStore.isLoadingPlaylists == true,
+                        sheetColorScheme: sheetColorScheme,
+                        onSelectPlaylist: { playlist in
+                            addSnapshotToPlaylist(target, playlist: playlist)
+                        }
+                    )
+                }
             } else {
                 Button(addDescriptor.title, systemImage: "plus") {
                     promptLoginForPlaylist()
@@ -583,7 +549,7 @@ struct NowPlayingView: View {
                         tone: .immersive,
                         shape: immersiveButtonShape,
                         containerSize: 44,
-                        symbolSize: 20
+                        symbolSize: immersiveSecondarySymbolSize
                     )
                 )
                 .disabled(!canAddNowPlayingToPlaylist)
@@ -612,9 +578,9 @@ struct NowPlayingView: View {
 
     private var immersiveSecondarySymbolSize: CGFloat {
         #if os(macOS)
-        16
+        14
         #else
-        20
+        16
         #endif
     }
 
@@ -733,29 +699,10 @@ struct NowPlayingView: View {
     }
 
     private var immersiveSpeakerLabel: some View {
-        let speakerName = store.selectedSpeaker?.name ?? "Sonos"
-        let speakerIPAddress = store.selectedSpeaker?.host
-        let displayedText = if isShowingSpeakerIPAddress, let speakerIPAddress, !speakerIPAddress.isEmpty {
-            speakerIPAddress
-        } else {
-            speakerName
-        }
-
-        return Button {
-            guard let speakerIPAddress, !speakerIPAddress.isEmpty else { return }
-			withAnimation(.snappy(duration: 0.1)) {
-                isShowingSpeakerIPAddress.toggle()
-            }
-        } label: {
-            Label(displayedText, systemImage: "hifispeaker")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .contentTransition(.opacity)
-//                .padding(.horizontal, 10)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        ImmersiveSpeakerLabel(
+            speakerName: store.selectedSpeaker?.name ?? "Sonos",
+            speakerIPAddress: store.selectedSpeaker?.host
+        )
     }
 
     #if !os(macOS)
@@ -934,7 +881,7 @@ struct NowPlayingView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(
                             showLyricsTranslation ? String(localized: "隐藏歌词翻译") : String(localized: "显示歌词翻译"),
-                            systemImage: "translate"
+                            systemImage: "character.bubble"
                         ) {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 showLyricsTranslation.toggle()
@@ -945,7 +892,7 @@ struct NowPlayingView: View {
                                 tone: .immersive,
                                 shape: .circle,
                                 containerSize: 40,
-                                symbolSize: 14,
+                                symbolSize: immersiveSecondarySymbolSize,
                                 isSelected: showLyricsTranslation
                             )
                         )
@@ -1062,6 +1009,37 @@ private struct ImmersiveFlowingBackdrop: View {
     }
 }
 
+private struct ImmersiveSpeakerLabel: View {
+    let speakerName: String
+    let speakerIPAddress: String?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isShowingIPAddress = false
+
+    private var displayedText: String {
+        if isShowingIPAddress, let speakerIPAddress, !speakerIPAddress.isEmpty {
+            return speakerIPAddress
+        }
+        return speakerName
+    }
+
+    var body: some View {
+        Button {
+            guard let speakerIPAddress, !speakerIPAddress.isEmpty else { return }
+            isShowingIPAddress.toggle()
+        } label: {
+            Label(displayedText, systemImage: "hifispeaker")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .contentTransition(.opacity)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: isShowingIPAddress)
+    }
+}
+
 private struct ImmersiveVolumeSliderRow: View {
     @Binding var volume: Double
     let isMuted: Bool
@@ -1088,7 +1066,7 @@ private struct ImmersiveVolumeSliderRow: View {
         #if os(macOS)
         14
         #else
-        18
+        16
         #endif
     }
 
@@ -1132,7 +1110,14 @@ private struct ImmersiveVolumeSliderRow: View {
 @MainActor
 private func makePreviewPlayerStore() -> PlayerStore {
     let previewArtworkURL = Bundle.main.url(forResource: "PreviewArtwork", withExtension: "jpg")
+    let speaker = SonosSpeaker(
+        id: "uuid:preview-speaker",
+        name: "客厅 Sonos",
+        host: "192.168.1.20"
+    )
     let store = PlayerStore()
+    store.speakers = [speaker]
+    store.selectedSpeakerID = speaker.id
     store.playbackState = .playing
     store.playMode = .sequential
     store.volume = 42
@@ -1143,15 +1128,44 @@ private func makePreviewPlayerStore() -> PlayerStore {
         album: "霓虹信件",
         artworkURL: previewArtworkURL,
         durationSeconds: 228,
-        resourceURI: ""
+        resourceURI: "x-sonos-http:SONG%3A20260002.mp3?sid=165&flags=8232&sn=1"
     )
     store.queue = [
-        QueueTrack(id: "1", position: 1, title: "晴天微风", artist: "林屿", album: "夏末来信", artworkURL: nil, durationSeconds: 214),
-        QueueTrack(id: "2", position: 2, title: "夜晚城市漫步", artist: "苏晚晴", album: "霓虹信件", artworkURL: previewArtworkURL, durationSeconds: 228),
-        QueueTrack(id: "3", position: 3, title: "海风与吉他", artist: "陈默", album: "海岸线", artworkURL: nil, durationSeconds: 196)
+        QueueTrack(
+            id: "1",
+            position: 1,
+            title: "晴天微风",
+            artist: "林屿",
+            album: "夏末来信",
+            artworkURL: nil,
+            durationSeconds: 214,
+            resourceURI: "x-sonos-http:SONG%3A20260001.mp3?sid=165&flags=8232&sn=1"
+        ),
+        QueueTrack(
+            id: "2",
+            position: 2,
+            title: "夜晚城市漫步",
+            artist: "苏晚晴",
+            album: "霓虹信件",
+            artworkURL: previewArtworkURL,
+            durationSeconds: 228,
+            resourceURI: "x-sonos-http:SONG%3A20260002.mp3?sid=165&flags=8232&sn=1"
+        ),
+        QueueTrack(
+            id: "3",
+            position: 3,
+            title: "海风与吉他",
+            artist: "陈默",
+            album: "海岸线",
+            artworkURL: nil,
+            durationSeconds: 196,
+            resourceURI: "x-sonos-http:SONG%3A20260003.mp3?sid=165&flags=8232&sn=1"
+        )
     ]
-    store.lyricsState = .loaded(
-        LyricsDocument(
+    store.queueTotalCount = store.queue.count
+    store.configurePreviewPlayback(
+        elapsedSeconds: 87,
+        lyricsDocument: LyricsDocument(
             lines: [
                 LyricLine(id: 0, time: 72, text: "City lights drift softly in the rain", translation: "城市灯光在雨中轻轻流淌"),
                 LyricLine(id: 1, time: 80, text: "Walking slow down avenues of neon", translation: "沿着霓虹大道缓缓漫步"),
@@ -1160,50 +1174,78 @@ private func makePreviewPlayerStore() -> PlayerStore {
                 LyricLine(id: 4, time: 102, text: "Until the skyline fades to morning blue", translation: "直到天际线渐变成清晨的蓝")
             ],
             isSynced: true,
-            source: "Preview"
+            source: "网易云音乐"
         )
     )
     return store
 }
 
-#if os(macOS)
-#Preview("正在播放") {
-    @Previewable @State var store = makePreviewPlayerStore()
-    @Previewable @State var activePanel: NowPlayingView.RightPanel = .lyrics
-    @Previewable @AppStorage("showLyricsTranslation") var showLyricsTranslation = true
-
-    NowPlayingView(
-        store: store,
-        activePanel: $activePanel,
-        onDismiss: {}
+@MainActor
+private func makePreviewNetEaseStore() -> NetEaseMusicStore {
+    let previewArtworkURL = Bundle.main.url(forResource: "PreviewArtwork", withExtension: "jpg")
+    let mockWebAccount = NetEaseWebCredentials(
+        userID: "preview-user-001",
+        nickname: "一稿过大师团团",
+        avatarURL: previewArtworkURL,
+        cookie: "preview-cookie",
+        musicU: "preview-music-u",
+        updatedAt: Date()
     )
-    .overlay(alignment: .top) {
-        MacNowPlayingTopBar(
-            activePanel: activePanel,
-            hasLyricsTranslation: store.lyricsState.hasTranslations,
-            showLyricsTranslation: $showLyricsTranslation,
-            leadingSafeInset: 24,
-            enablesWindowDrag: false,
-            onClose: {},
-            onTogglePanel: { panel in
-                withAnimation(NowPlayingView.panelTransitionAnimation(reduceMotion: false)) {
-                    activePanel = activePanel == panel ? .none : panel
-                }
-            }
+    let mockPlaylists = [
+        NetEaseWebPlaylist(id: "preview-pl-1", name: "深夜单曲循环", trackCount: 28, isLikedSongs: false),
+        NetEaseWebPlaylist(id: "preview-pl-2", name: "周末公路歌单", trackCount: 42, isLikedSongs: false)
+    ]
+    let netEaseStore = NetEaseMusicStore(
+        webAccountStore: .preview(
+            account: mockWebAccount,
+            createdPlaylists: mockPlaylists
         )
-    }
-    .frame(width: 1280, height: 820)
-}
-#else
-#Preview("正在播放") {
-    @Previewable @State var store = makePreviewPlayerStore()
-    @Previewable @State var activePanel: NowPlayingView.RightPanel = .none
-
-    NowPlayingView(
-        store: store,
-        activePanel: $activePanel,
-        onDismiss: {}
     )
+    netEaseStore.isAuthorized = true
+    return netEaseStore
 }
-#endif
+
+private struct NowPlayingPreviewContainer: View {
+    @State private var store = makePreviewPlayerStore()
+    @State private var netEaseStore = makePreviewNetEaseStore()
+    @State private var toastStore = ToastStore()
+    #if os(macOS)
+    @State private var activePanel: NowPlayingView.RightPanel = .lyrics
+    @AppStorage("showLyricsTranslation") private var showLyricsTranslation = true
+    #else
+    @State private var activePanel: NowPlayingView.RightPanel = .none
+    #endif
+
+    var body: some View {
+        NowPlayingView(
+            store: store,
+            netEaseStore: netEaseStore,
+            activePanel: $activePanel,
+            onDismiss: {}
+        )
+        .environment(toastStore)
+        #if os(macOS)
+        .overlay(alignment: .top) {
+            MacNowPlayingTopBar(
+                activePanel: activePanel,
+                hasLyricsTranslation: store.lyricsState.hasTranslations,
+                showLyricsTranslation: $showLyricsTranslation,
+                leadingSafeInset: 24,
+                enablesWindowDrag: false,
+                onClose: {},
+                onTogglePanel: { panel in
+                    withAnimation(NowPlayingView.panelTransitionAnimation(reduceMotion: false)) {
+                        activePanel = activePanel == panel ? .none : panel
+                    }
+                }
+            )
+        }
+        .frame(width: 1280, height: 820)
+        #endif
+    }
+}
+
+#Preview("正在播放") {
+    NowPlayingPreviewContainer()
+}
 #endif

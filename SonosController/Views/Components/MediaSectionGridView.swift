@@ -98,6 +98,7 @@ struct MediaSectionGridView: View {
     let onPlayItem: (MusicServiceItem) -> Void
     var onEnqueueItem: ((MusicServiceItem) -> Void)? = nil
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
+    var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
     var onHideItem: ((MusicServiceItem, MediaGridSection) -> Void)? = nil
     var onHideSection: ((MediaGridSection) -> Void)? = nil
     var emptyActionTitle: String? = nil
@@ -221,19 +222,21 @@ struct MediaSectionGridView: View {
                                 ForEach(rows) { row in
                                     HStack(alignment: .top, spacing: itemSpacing) {
                                         ForEach(row.items) { item in
+                                            let resolvedItem = netEaseStore.resolvedItem(item)
                                             MediaItemCardView(
-                                                item: item,
+                                                item: resolvedItem,
                                                 onOpen: onOpenItem,
                                                 onPlay: onPlayItem,
                                                 onEnqueue: onEnqueueItem,
-                                                onUnlike: netEaseStore.collectedSectionKind(for: item) != nil ? onUnlikeItem : nil,
-                                                isPinned: netEaseStore.isPinned(item),
+                                                onUnlike: netEaseStore.collectedSectionKind(for: resolvedItem) != nil ? onUnlikeItem : nil,
+                                                isPinned: netEaseStore.isPinned(resolvedItem),
                                                 onTogglePin: { netEaseStore.togglePinned($0) },
                                                 onHide: onHideItem.map { handler in
                                                     { hiddenItem in
                                                         handler(hiddenItem, section)
                                                     }
-                                                }
+                                                },
+                                                onDeletePlaylist: netEaseStore.deletableCreatedPlaylist(for: resolvedItem) != nil ? onDeletePlaylistItem : nil
                                             )
                                             .frame(maxWidth: .infinity, alignment: .top)
                                         }
@@ -281,19 +284,21 @@ struct MediaSectionGridView: View {
                         ForEach(Array(nonEmptySections.enumerated()), id: \.element.id) { index, section in
                             Section {
                                 ForEach(section.items) { item in
+                                    let resolvedItem = netEaseStore.resolvedItem(item)
                                     MediaItemRowView(
-                                        item: item,
+                                        item: resolvedItem,
                                         onOpen: onOpenItem,
                                         onPlay: onPlayItem,
                                         onEnqueue: onEnqueueItem,
-                                        onUnlike: netEaseStore.collectedSectionKind(for: item) != nil ? onUnlikeItem : nil,
-                                        isPinned: netEaseStore.isPinned(item),
+                                        onUnlike: netEaseStore.collectedSectionKind(for: resolvedItem) != nil ? onUnlikeItem : nil,
+                                        isPinned: netEaseStore.isPinned(resolvedItem),
                                         onTogglePin: { netEaseStore.togglePinned($0) },
                                         onHide: onHideItem.map { handler in
                                             { hiddenItem in
                                                 handler(hiddenItem, section)
                                             }
-                                        }
+                                        },
+                                        onDeletePlaylist: netEaseStore.deletableCreatedPlaylist(for: resolvedItem) != nil ? onDeletePlaylistItem : nil
                                     )
                                 }
                             } header: {
@@ -427,7 +432,8 @@ struct MediaSectionGridView: View {
                             { hiddenItem in
                                 handler(hiddenItem, section)
                             }
-                        }
+                        },
+                        onDeletePlaylist: (!isSkeleton && netEaseStore.deletableCreatedPlaylist(for: item) != nil) ? onDeletePlaylistItem : nil
                     )
                 }
             }
@@ -452,7 +458,8 @@ struct MediaSectionGridView: View {
                             { hiddenItem in
                                 handler(hiddenItem, section)
                             }
-                        }
+                        },
+                        onDeletePlaylist: (!isSkeleton && netEaseStore.deletableCreatedPlaylist(for: item) != nil) ? onDeletePlaylistItem : nil
                     )
                 }
             }

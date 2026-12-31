@@ -23,6 +23,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var targetSpeakerID: String?
     @State private var isShowingQRLoginSheet = false
+    @State private var qrLoginStartsInSwitchMode = false
     @State private var isShowingSignOutWebAlert = false
     @State private var isShowingDisconnectSonosAlert = false
 
@@ -139,6 +140,7 @@ struct SettingsView: View {
         SettingsLifecycleModifier(
             targetSpeakerID: $targetSpeakerID,
             isShowingQRLoginSheet: $isShowingQRLoginSheet,
+            qrLoginStartsInSwitchMode: $qrLoginStartsInSwitchMode,
             isShowingSignOutWebAlert: $isShowingSignOutWebAlert,
             isShowingDisconnectSonosAlert: $isShowingDisconnectSonosAlert,
             store: store,
@@ -158,7 +160,7 @@ struct SettingsView: View {
                         if let avatarURL = account.avatarURL {
                             ArtworkView(
                                 url: avatarURL,
-                                cornerRadius: 22,
+                                cornerRadius: 16,
                                 maxPixelSize: 128,
                                 isCircular: true,
                                 placeholderSymbol: "person.fill"
@@ -170,7 +172,7 @@ struct SettingsView: View {
                                 .resizable()
                                 .scaledToFit()
                                 .foregroundStyle(.secondary)
-                                .frame(width: 44, height: 44)
+                                .frame(width: 32, height: 32)
                         }
 
                         VStack(alignment: .leading, spacing: 3) {
@@ -185,6 +187,7 @@ struct SettingsView: View {
                         #if os(macOS)
                         HStack(spacing: 8) {
                             Button("切换账号") {
+                                qrLoginStartsInSwitchMode = true
                                 isShowingQRLoginSheet = true
                             }
 
@@ -199,6 +202,7 @@ struct SettingsView: View {
                     #if !os(macOS)
                     HStack(spacing: 12) {
                         Button("切换账号") {
+                            qrLoginStartsInSwitchMode = true
                             isShowingQRLoginSheet = true
                         }
                         .frame(maxWidth: .infinity)
@@ -223,6 +227,7 @@ struct SettingsView: View {
                         Spacer()
 
                         Button("登录") {
+                            qrLoginStartsInSwitchMode = false
                             isShowingQRLoginSheet = true
                         }
                     }
@@ -642,6 +647,7 @@ struct SettingsView: View {
 private struct SettingsLifecycleModifier: ViewModifier {
     @Binding var targetSpeakerID: String?
     @Binding var isShowingQRLoginSheet: Bool
+    @Binding var qrLoginStartsInSwitchMode: Bool
     @Binding var isShowingSignOutWebAlert: Bool
     @Binding var isShowingDisconnectSonosAlert: Bool
     @Bindable var store: PlayerStore
@@ -692,7 +698,8 @@ private struct SettingsLifecycleModifier: ViewModifier {
             .sheet(isPresented: $isShowingQRLoginSheet) {
                 NetEaseQRLoginSheet(
                     webAccountStore: netEaseStore.webAccountStore,
-                    isPresentedAsSheet: true
+                    isPresentedAsSheet: true,
+                    startsInSwitchAccountMode: qrLoginStartsInSwitchMode
                 )
             }
             .alert("退出网易云账号？", isPresented: $isShowingSignOutWebAlert) {

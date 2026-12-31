@@ -144,6 +144,7 @@ private struct StyleBody: View {
         configuration.label
             .labelStyle(.iconOnly)
             .font(.system(size: symbolSize, weight: .semibold))
+            .imageScale(.medium)
             .foregroundStyle(
                 tone.foregroundColor(
                     isSelected: isSelected,
@@ -202,7 +203,7 @@ extension ButtonStyle where Self == RoundedSquareIconButtonStyle {
                 .buttonStyle(.roundedSquareIcon(symbolSize: 16))
             Button("随机播放", systemImage: "shuffle") {}
                 .buttonStyle(.roundedSquareIcon(symbolSize: 15, isSelected: true))
-            Button("翻译", systemImage: "translate") {}
+            Button("翻译", systemImage: "character.bubble") {}
                 .buttonStyle(.roundedSquareIcon(tone: .standardSecondary, showsRestingBackground: true))
         }
         .padding()
@@ -212,7 +213,7 @@ extension ButtonStyle where Self == RoundedSquareIconButtonStyle {
                 .buttonStyle(.roundedSquareIcon(tone: .immersive, symbolSize: 24))
             Button("歌词", systemImage: "quote.bubble") {}
                 .buttonStyle(.roundedSquareIcon(tone: .immersive, isSelected: true))
-            Button("翻译", systemImage: "translate") {}
+            Button("翻译", systemImage: "character.bubble") {}
                 .buttonStyle(.roundedSquareIcon(tone: .immersive, showsRestingBackground: true))
         }
         .padding()

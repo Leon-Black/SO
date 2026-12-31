@@ -7,6 +7,7 @@ struct HomeView: View {
     let onPlayItem: (MusicServiceItem) -> Void
     var onEnqueueItem: ((MusicServiceItem) -> Void)? = nil
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
+    var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
     let onOpenSection: (HomePlaylistSectionDestination) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
@@ -27,7 +28,7 @@ struct HomeView: View {
     }
 
     private var sectionSpacing: CGFloat {
-        isCompactWidth ? 40 : 40
+        40
     }
 
     private var itemSpacing: CGFloat {
@@ -238,7 +239,8 @@ struct HomeView: View {
                             onEnqueue: onEnqueueItem,
                             onUnlike: netEaseStore.collectedSectionKind(for: resolvedItem) != nil ? onUnlikeItem : nil,
                             isPinned: netEaseStore.isPinned(resolvedItem),
-                            onTogglePin: { netEaseStore.togglePinned($0) }
+                            onTogglePin: { netEaseStore.togglePinned($0) },
+                            onDeletePlaylist: netEaseStore.deletableCreatedPlaylist(for: resolvedItem) != nil ? onDeletePlaylistItem : nil
                         )
                         .frame(width: carouselCardWidth)
                     }

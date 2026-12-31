@@ -14,6 +14,7 @@ struct NetEaseFolderDetailView: View {
     let onPlayItems: ([MusicServiceItem], String) -> Void
     let onEnqueueItems: ([MusicServiceItem], String) async -> Bool
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
+    var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
     var onLoadItems: ((String, SonosSpeaker) async throws -> [MusicServiceItem])? = nil
 
     @State private var items: [MusicServiceItem] = []
@@ -378,7 +379,8 @@ struct NetEaseFolderDetailView: View {
                                         },
                                         onUnlike: netEaseStore.collectedSectionKind(for: resolvedItem) != nil ? onUnlikeItem : nil,
                                         isPinned: netEaseStore.isPinned(item),
-                                        onTogglePin: { netEaseStore.togglePinned($0) }
+                                        onTogglePin: { netEaseStore.togglePinned($0) },
+                                        onDeletePlaylist: netEaseStore.deletableCreatedPlaylist(for: resolvedItem) != nil ? onDeletePlaylistItem : nil
                                     )
                                 }
                             }

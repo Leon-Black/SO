@@ -40,8 +40,9 @@ final class NetEaseTrackActionCoordinator {
                 if !targetLiked {
                     onUnliked?()
                 }
-                toastStore?.show(
-                    targetLiked
+                toastStore?.finishLoading(
+                    id: toastID,
+                    message: targetLiked
                         ? String(localized: "已将「\(track.title)」加入“我喜爱的歌曲”")
                         : String(localized: "已将「\(track.title)」移出“我喜爱的歌曲”"),
                     style: .favorite
@@ -50,7 +51,7 @@ final class NetEaseTrackActionCoordinator {
                 toastStore?.dismiss(id: toastID)
                 return
             } catch {
-                toastStore?.showError(error.localizedDescription)
+                toastStore?.finishLoadingError(id: toastID, error.localizedDescription)
             }
         }
     }
@@ -68,11 +69,13 @@ final class NetEaseTrackActionCoordinator {
         Task {
             do {
                 try await netEaseStore.addTrack(track, toWebPlaylist: playlist)
-                toastStore?.showSuccess(
+                toastStore?.finishLoadingSuccess(
+                    id: toastID,
                     String(localized: "已将「\(track.title)」添加到「\(playlist.name)」")
                 )
             } catch NetEaseWebClientError.trackAlreadyInPlaylist {
-                toastStore?.showInfo(
+                toastStore?.finishLoadingInfo(
+                    id: toastID,
                     NetEaseWebClientError.trackAlreadyInPlaylist.localizedDescription
                 )
             } catch NetEaseWebClientError.sessionExpired {
@@ -81,7 +84,7 @@ final class NetEaseTrackActionCoordinator {
             } catch where error.isCancellation {
                 toastStore?.dismiss(id: toastID)
             } catch {
-                toastStore?.showError(error.localizedDescription)
+                toastStore?.finishLoadingError(id: toastID, error.localizedDescription)
             }
         }
     }
@@ -102,7 +105,8 @@ final class NetEaseTrackActionCoordinator {
             do {
                 try await netEaseStore.removeTrack(track, fromWebPlaylist: playlist, inFolder: folder)
                 onRemoved()
-                toastStore?.showSuccess(
+                toastStore?.finishLoadingSuccess(
+                    id: toastID,
                     String(localized: "已将「\(track.title)」从「\(playlist.name)」移除")
                 )
             } catch NetEaseWebClientError.sessionExpired {
@@ -111,7 +115,7 @@ final class NetEaseTrackActionCoordinator {
             } catch where error.isCancellation {
                 toastStore?.dismiss(id: toastID)
             } catch {
-                toastStore?.showError(error.localizedDescription)
+                toastStore?.finishLoadingError(id: toastID, error.localizedDescription)
             }
         }
     }
@@ -171,7 +175,8 @@ final class NetEaseTrackActionCoordinator {
                     if resolvingLinkToastID == toastID {
                         resolvingLinkToastID = nil
                     }
-                    toastStore?.showInfo(
+                    toastStore?.finishLoadingInfo(
+                        id: toastID,
                         displayName.isEmpty
                             ? String(localized: "未找到对应的\(label)页面。")
                             : String(localized: "未找到\(label)「\(displayName)」。")
@@ -194,7 +199,7 @@ final class NetEaseTrackActionCoordinator {
                 if resolvingLinkToastID == toastID {
                     resolvingLinkToastID = nil
                 }
-                toastStore?.showError(error.localizedDescription)
+                toastStore?.finishLoadingError(id: toastID, error.localizedDescription)
             }
         }
     }

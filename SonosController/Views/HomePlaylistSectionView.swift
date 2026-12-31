@@ -8,6 +8,7 @@ struct HomePlaylistSectionView: View {
     let onPlayItem: (MusicServiceItem) -> Void
     var onEnqueueItem: ((MusicServiceItem) -> Void)? = nil
     var onUnlikeItem: ((MusicServiceItem) -> Void)? = nil
+    var onDeletePlaylistItem: ((MusicServiceItem) -> Void)? = nil
 
     @AppStorage("homePlaylistSectionDisplayMode")
     private var displayModeRawValue = MediaSectionDisplayMode.grid.rawValue
@@ -91,7 +92,8 @@ struct HomePlaylistSectionView: View {
                                         onEnqueue: onEnqueueItem,
                                         onUnlike: netEaseStore.collectedSectionKind(for: item) != nil ? onUnlikeItem : nil,
                                         isPinned: netEaseStore.isPinned(item),
-                                        onTogglePin: { netEaseStore.togglePinned($0) }
+                                        onTogglePin: { netEaseStore.togglePinned($0) },
+                                        onDeletePlaylist: netEaseStore.deletableCreatedPlaylist(for: item) != nil ? onDeletePlaylistItem : nil
                                     )
                                 }
                             }
@@ -105,7 +107,8 @@ struct HomePlaylistSectionView: View {
                                         onEnqueue: onEnqueueItem,
                                         onUnlike: netEaseStore.collectedSectionKind(for: item) != nil ? onUnlikeItem : nil,
                                         isPinned: netEaseStore.isPinned(item),
-                                        onTogglePin: { netEaseStore.togglePinned($0) }
+                                        onTogglePin: { netEaseStore.togglePinned($0) },
+                                        onDeletePlaylist: netEaseStore.deletableCreatedPlaylist(for: item) != nil ? onDeletePlaylistItem : nil
                                     )
                                 }
                             }
